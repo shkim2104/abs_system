@@ -1,0 +1,15 @@
+{
+  "name": "abs-system",
+  "version": "0.1.0",
+  "private": true,
+  "description": "핸드폰 카메라로 투수 뒤에서 스트라이크/볼을 실시간 판정하는 설치형 웹앱(PWA) 프로토타입",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "cert": "node scripts/make-cert.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "test": "node --test test/*.test.mjs",
+    "eval": "node scripts/sim-eval.mjs",
+    "summarize": "node scripts/summarize-export.mjs"
+  }
+}

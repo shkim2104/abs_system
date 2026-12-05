@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "abs-system",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/serve.mjs", "8090"],
+      "port": 8090
+    }
+  ]
+}

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0d1216">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ABS 판정기">
+  <title>ABS 판정기</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <!-- 홈 -->
+  <section id="screen-home" class="screen home">
+    <div class="home-inner">
+      <h1>ABS 판정기 <span class="ver">프로토타입</span></h1>
+      <p class="muted">투수 뒤 삼각대에 폰을 가로로 세우고 시작하세요.</p>
+      <div class="home-grid">
+        <button class="big primary" data-go="live" data-source="camera">경기 시작<small>카메라로 실시간 판정</small></button>
+        <button class="big" data-go="live" data-source="sim">시뮬레이션<small>가상 투구로 동작 확인</small></button>
+        <button class="big" data-go="live" data-source="file">영상 파일<small>녹화본으로 판정</small></button>
+        <button class="big" data-go="review">기록 검토<small>정답 입력 · 내보내기</small></button>
+        <button class="big" data-go="settings">설정<small>음성 · 판정 · 저장</small></button>
+      </div>
+      <p id="homeStorage" class="muted small"></p>
+      <p id="installHint" class="muted small" hidden></p>
+    </div>
+  </section>
+
+  <!-- 경기 화면 -->
+  <section id="screen-live" class="screen live" hidden>
+    <div id="stage" class="stage">
+      <div id="viewport" class="viewport">
+        <video id="video" playsinline muted></video>
+        <canvas id="simCanvas" hidden></canvas>
+        <canvas id="overlay"></canvas>
+      </div>
+    </div>
+
+    <div class="hud hud-tl">
+      <div id="liveStatus" class="pill"></div>
+      <div id="recStatus" class="pill rec" hidden>● 녹화</div>
+      <div id="pauseStatus" class="pill warn" hidden>판정 멈춤</div>
+    </div>
+    <div class="hud hud-tr">
+      <div id="countBox" class="count"><span class="s">S 0</span><span class="b">B 0</span></div>
+      <div id="zoneBox" class="pill small"></div>
+    </div>
+    <div id="callBanner" class="call-banner" hidden>
+      <div id="callText" class="call-text"></div>
+      <div id="callSub" class="call-sub"></div>
+    </div>
+    <div id="liveWarn" class="warn-banner" hidden></div>
+    <div id="hint" class="hint" hidden></div>
+    <div id="toast" class="toast" hidden></div>
+
+    <nav class="toolbar">
+      <button id="btnExit" title="종료">종료</button>
+      <button id="btnCalib">보정</button>
+      <button id="btnZone">존</button>
+      <button id="btnMissed" class="accent">놓친 투구</button>
+      <button id="btnPause">멈춤</button>
+      <button id="btnUndo" title="마지막 판정 취소">취소</button>
+      <button id="btnLiveMore">⋯</button>
+    </nav>
+
+    <!-- 보정 시트 -->
+    <div id="sheetCalib" class="sheet" hidden>
+      <div class="sheet-head"><b>보정</b><button class="close" data-close>닫기</button></div>
+      <div class="sheet-body">
+        <p id="calibStatus" class="note"></p>
+        <div class="grid2">
+          <label>플레이트 앞 모서리까지 거리 (m)<input id="camDist" type="number" step="0.1" min="5" max="60" inputmode="decimal"></label>
+          <label>카메라 높이 (m)<input id="camHeight" type="number" step="0.05" min="0.3" max="5" inputmode="decimal"></label>
+          <label>옆으로 비켜선 거리 (m, 화면 오른쪽 +)<input id="camOffset" type="number" step="0.1" min="-5" max="5" inputmode="decimal"></label>
+          <label>포구 위치 (앞 모서리에서 m)<input id="catchDepth" type="number" step="0.05" min="0" max="1.5" inputmode="decimal"></label>
+        </div>
+        <div id="lensBox" class="grid2" hidden>
+          <label>렌즈<select id="deviceSelect"></select></label>
+          <label id="zoomLabel" hidden>줌 <span id="zoomValue"></span><input id="zoom" type="range"></label>
+          <label id="focusLabel" class="check" hidden><input id="focusLock" type="checkbox"> 초점 고정</label>
+        </div>
+        <div class="row">
+          <button id="btnPlate" class="primary">홈플레이트 지정</button>
+          <button id="btnAutoCalib" hidden>자동 보정 (시뮬레이션)</button>
+        </div>
+        <p class="muted small">플레이트 근처를 탭하면 확대됩니다. 이어서 플레이트 <b>앞쪽 모서리</b>(투수 쪽 직선)의 양 끝을 차례로 탭하세요.
+          보정 후 삼각대나 줌을 건드리면 다시 보정해야 합니다.</p>
+      </div>
+    </div>
+
+    <!-- 존 시트 -->
+    <div id="sheetZone" class="sheet" hidden>
+      <div class="sheet-head"><b>스트라이크존 높이</b><button class="close" data-close>닫기</button></div>
+      <div class="sheet-body">
+        <div class="row wrap" id="heightPresets"></div>
+        <div class="grid2">
+          <div class="stepper"><span>위 (cm)</span><button data-zone="top" data-d="-2">−</button><b id="zoneTopVal"></b><button data-zone="top" data-d="2">＋</button></div>
+          <div class="stepper"><span>아래 (cm)</span><button data-zone="bottom" data-d="-2">−</button><b id="zoneBottomVal"></b><button data-zone="bottom" data-d="2">＋</button></div>
+        </div>
+        <p class="muted small">키로 고르면 서 있는 자세 기준 대략값이 들어갑니다. 타자가 웅크리면 위·아래를 낮추세요.</p>
+      </div>
+    </div>
+
+    <!-- 더보기 시트 -->
+    <div id="sheetMore" class="sheet" hidden>
+      <div class="sheet-head"><b>빠른 설정</b><button class="close" data-close>닫기</button></div>
+      <div class="sheet-body">
+        <div class="grid2">
+          <label>음성<select id="liveVoice">
+            <option value="auto">자동</option><option value="tts">음성 합성</option><option value="beep">신호음</option><option value="off">끄기</option>
+          </select></label>
+          <label>검출 민감도 (낮을수록 민감)<input id="liveThreshold" type="number" min="6" max="80" step="1"></label>
+          <label class="check"><input id="liveDebug" type="checkbox"> 검출 과정 표시</label>
+          <label class="check"><input id="liveRecord" type="checkbox"> 전체 영상 녹화 (다음 경기부터)</label>
+        </div>
+        <div id="fileControls" class="grid2" hidden>
+          <label>재생 속도<input id="playbackRate" type="number" step="0.05" min="0.05" max="2"></label>
+          <label>슬로모션 배율<input id="slowFactor" type="number" step="1" min="1" max="16"></label>
+        </div>
+        <div class="row"><button id="btnTestVoice">음성 시험</button></div>
+      </div>
+    </div>
+
+    <div id="rotateHint" class="rotate-hint">
+      <div>📱↻<br>폰을 <b>가로</b>로 돌려주세요</div>
+    </div>
+  </section>
+
+  <!-- 기록 검토 -->
+  <section id="screen-review" class="screen review" hidden>
+    <header class="bar"><button data-go="home">← 홈</button><b>기록 검토</b><span></span></header>
+    <div id="reviewSessions" class="review-sessions"></div>
+    <div id="reviewDetail" class="review-detail" hidden>
+      <div class="review-left">
+        <div class="row space"><button id="btnBackSessions">← 경기 목록</button><span id="reviewTitle" class="muted small"></span></div>
+        <div id="reviewSummary" class="note"></div>
+        <div class="row wrap">
+          <button id="btnExportZip">기록 ZIP 내보내기</button>
+          <button id="btnExportVideo">전체 영상 내보내기</button>
+          <button id="btnDeleteSession" class="danger">이 경기 삭제</button>
+        </div>
+        <div class="row wrap filter">
+          <label class="check"><input id="onlyUnlabeled" type="checkbox"> 정답 미입력만</label>
+        </div>
+        <ol id="pitchList" class="pitch-list"></ol>
+        <div id="markerList" class="muted small"></div>
+      </div>
+      <div class="review-right">
+        <canvas id="clipCanvas" class="clip-canvas"></canvas>
+        <div class="row space small">
+          <span id="clipInfo" class="muted"></span>
+          <span class="row"><button id="clipSlower">느리게</button><button id="clipFaster">빠르게</button></span>
+        </div>
+        <div id="pitchInfo" class="note"></div>
+        <div class="label-buttons">
+          <button data-label="strike" class="lab-strike">스트라이크</button>
+          <button data-label="ball" class="lab-ball">볼</button>
+          <button data-label="not_pitch">투구 아님</button>
+          <button data-label="unknown">모름</button>
+        </div>
+        <label>메모<input id="pitchNote" type="text" placeholder="예: 높은 공, 타자 가림"></label>
+        <div class="row space"><button id="prevPitch">← 이전</button><button id="nextPitch">다음 →</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 설정 -->
+  <section id="screen-settings" class="screen settings" hidden>
+    <header class="bar"><button data-go="home">← 홈</button><b>설정</b><span></span></header>
+    <div class="settings-body">
+      <h3>음성</h3>
+      <div class="grid2">
+        <label>방식<select id="setVoiceMode">
+          <option value="auto">자동 (올린 파일 → voice 폴더 파일 → 음성 합성 → 신호음)</option>
+          <option value="tts">음성 합성만</option>
+          <option value="beep">신호음만</option>
+          <option value="off">끄기</option>
+        </select></label>
+        <label>볼륨 <input id="setVolume" type="range" min="0" max="1" step="0.05"></label>
+        <label>스트라이크 문구<input id="setPhraseStrike" type="text"></label>
+        <label>볼 문구<input id="setPhraseBall" type="text"></label>
+        <label>스트라이크 음성 파일<input id="setFileStrike" type="file" accept="audio/*"></label>
+        <label>볼 음성 파일<input id="setFileBall" type="file" accept="audio/*"></label>
+        <label class="check"><input id="setBoundaryTone" type="checkbox"> 경계 공이면 짧은 알림음 추가</label>
+      </div>
+      <p id="voiceDesc" class="muted small"></p>
+      <div class="row"><button id="testStrike">스트라이크 시험</button><button id="testBall">볼 시험</button><button id="resetVoiceFiles">올린 파일 지우기</button></div>
+
+      <h3>판정</h3>
+      <div class="grid2">
+        <label>검출 민감도 (낮을수록 민감, 기본 24)<input id="setThreshold" type="number" min="6" max="80" step="1"></label>
+        <label>판정 영역 크기 배율 (기본 1)<input id="setRoiScale" type="number" min="0.5" max="2" step="0.1"></label>
+        <label>포구 위치 (플레이트 앞 모서리에서 m, 기본 0.55)<input id="setCatchDepth" type="number" min="0" max="1.5" step="0.05"></label>
+      </div>
+
+      <h3>데이터 저장</h3>
+      <div class="grid2">
+        <label class="check"><input id="setRecordVideo" type="checkbox"> 경기 전체 영상 녹화</label>
+        <label>녹화 화질<select id="setBitrate">
+          <option value="2000000">낮음 (약 0.9GB/시간)</option>
+          <option value="4000000">보통 (약 1.8GB/시간)</option>
+          <option value="8000000">높음 (약 3.6GB/시간)</option>
+        </select></label>
+        <label class="check"><input id="setSaveClips" type="checkbox"> 투구 클립 저장</label>
+      </div>
+      <p id="setStorage" class="muted small"></p>
+      <div class="row"><button id="btnPersist">저장 공간 유지 요청</button><button id="btnWipe" class="danger">모든 기록 삭제</button></div>
+      <p class="muted small">버전 <span id="appVersion"></span></p>
+    </div>
+  </section>
+
+  <input id="fileInput" type="file" accept="video/*" hidden>
+  <script type="module" src="js/app/main.js"></script>
+</body>
+</html>

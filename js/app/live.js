@@ -1,0 +1,745 @@
+// 경기 화면: 영상 → 검출·추적·판정 → 표시·음성 → 저장
+
+import { Pipeline } from '../core/pipeline.js';
+import { rgbaToGray } from '../core/detector.js';
+import { buildCalibration, withCamera, planeToImage, zoneCornersImage } from '../core/calibration.js';
+import { PLATE_HALF_CM, BALL_RADIUS_CM } from '../core/constants.js';
+import { ClipBuffer } from '../core/clip-buffer.js';
+import { ShiftMonitor, platePatch } from '../core/shift-monitor.js';
+import { CameraSource, FileSource, SimSource, listCameras } from './sources.js';
+import { SessionRecorder } from './session-recorder.js';
+import { zoneFromHeight } from './settings.js';
+
+const $ = (id) => document.getElementById(id);
+
+export class LiveScreen {
+  constructor({ settings, save, voice, toast, go }) {
+    this.S = settings;
+    this.save = save;
+    this.voice = voice;
+    this.toast = toast;
+    this.go = go;
+    this.video = $('video');
+    this.simCanvas = $('simCanvas');
+    this.overlay = $('overlay');
+    this.octx = this.overlay.getContext('2d');
+    this.viewport = $('viewport');
+    this.stage = $('stage');
+    this.work = document.createElement('canvas');
+    this.wctx = this.work.getContext('2d', { willReadFrequently: true });
+    this.gray = new Uint8Array(1);
+    this._reset();
+    this._bind();
+    new ResizeObserver(() => this._layout()).observe(this.viewport);
+  }
+
+  _reset() {
+    this.source = null;
+    this.frameW = 0;
+    this.frameH = 0;
+    this.pipeline = null;
+    this.clipBuf = null;
+    this.shift = null;
+    this.candidates = [];
+    this.tracks = [];
+    this.lastPitch = null;
+    this.lastT = -Infinity;
+    this.calibMode = 'idle';
+    this.calibFirst = null;
+    this.zoom = { scale: 1, tx: 0, ty: 0 };
+    this.fps = { n: 0, since: performance.now(), value: 0 };
+    this.paused = false;
+    this.session = null;
+    this.counts = { strike: 0, ball: 0 };
+    this.simCal = null;
+    this.simCamera = null;
+  }
+
+  // ---------- 시작/종료 ----------
+  async enter(kind, file) {
+    await this.exit(true);
+    this._reset();
+    this.kind = kind;
+    this.video.hidden = kind === 'sim';
+    this.simCanvas.hidden = kind !== 'sim';
+    $('btnAutoCalib').hidden = kind !== 'sim';
+    $('lensBox').hidden = kind !== 'camera';
+    $('fileControls').hidden = kind !== 'file';
+    this._updateCounts();
+    this._updateZoneUi();
+    this._closeSheets();
+    this._setWarn('');
+    this._setStatus('시작하는 중…');
+    this._enterFullscreen();
+    try {
+      let src;
+      if (kind === 'camera') src = new CameraSource(this.video, { deviceId: this.S.deviceId || undefined });
+      else if (kind === 'file') src = new FileSource(this.video, file, { playbackRate: this.S.playbackRate, slowFactor: this.S.slowFactor });
+      else src = new SimSource(this.simCanvas, { fps: 120 });
+      this.source = src;
+      await src.start((d, w, h, t) => this._onFrame(d, w, h, t));
+      if (kind === 'sim') this._autoCalibrateSim();
+      if (kind === 'camera') await this._setupCameraControls();
+
+      this.session = new SessionRecorder({ kind, settings: this.S });
+      this.session.onError = (e) => this._setWarn(`저장 오류: ${e.message || e}`);
+      await this.session.start({
+        cameraInfo: kind === 'camera' ? src.info() : kind === 'file' ? { file: file?.name } : { sim: true },
+        frame: kind === 'sim' ? { width: this.simCanvas.width, height: this.simCanvas.height } : null,
+      });
+      const cal = this._activeCal();
+      if (cal) this.session.noteCalibration(cal);
+      if (kind === 'camera' && this.S.recordVideo) {
+        const ok = this.session.startVideo(src.stream);
+        if (!ok) this.toast('이 기기에서는 전체 영상 녹화를 할 수 없습니다');
+      }
+      this._wakeLock();
+      if (!cal) {
+        this._openSheet('sheetCalib');
+        this._setHint('먼저 보정이 필요합니다: "홈플레이트 지정"을 누르세요');
+        setTimeout(() => this._setHint(''), 4000);
+      }
+    } catch (e) {
+      console.error(e);
+      this._setStatus('');
+      this.toast(`시작 실패: ${e.message || e.name}`, 5000);
+      this.source = null;
+      if (kind === 'camera') this._setWarn(cameraHelp(e));
+    }
+  }
+
+  async exit(silent = false) {
+    this.source?.stop();
+    this.source = null;
+    if (this.session) {
+      const s = this.session;
+      this.session = null;
+      await s.finish();
+      if (!silent && s.seq + s.markerSeq > 0) this.toast(`저장됨: 투구 ${s.seq}개${s.videoSeq ? ' · 전체 영상' : ''}`);
+    }
+    this._releaseWakeLock();
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  }
+
+  // ---------- 프레임 처리 ----------
+  _onFrame(drawable, w, h, t) {
+    if (w !== this.frameW || h !== this.frameH) {
+      this.frameW = w;
+      this.frameH = h;
+      this._rebuildPipeline();
+      this._layout();
+      if (this.session && !this.session.session.frame) this.session.session.frame = { width: w, height: h };
+    }
+    this._countFps();
+    const pipe = this.pipeline;
+    if (pipe) {
+      if (t < this.lastT) {
+        pipe.reset();
+        this.clipBuf?.clear();
+      }
+      const { roi } = pipe;
+      if (this.work.width !== roi.w || this.work.height !== roi.h) {
+        this.work.width = roi.w;
+        this.work.height = roi.h;
+        this.gray = new Uint8Array(roi.w * roi.h);
+      }
+      this.wctx.drawImage(drawable, roi.x, roi.y, roi.w, roi.h, 0, 0, roi.w, roi.h);
+      rgbaToGray(this.wctx.getImageData(0, 0, roi.w, roi.h).data, this.gray);
+      this.clipBuf?.push(this.gray, t);
+      if (this.shift) {
+        const st = this.shift.update(this.gray, t);
+        if (st.moved && !this._shiftWarned) {
+          this._shiftWarned = true;
+          this._setWarn(`카메라가 움직인 것 같습니다 (${st.dx}, ${st.dy}px). 다시 보정하세요.`);
+        }
+      }
+      if (!this.paused) {
+        const res = pipe.processGray(this.gray, t);
+        this.candidates = res.candidates;
+        this.tracks = res.tracks;
+        if (res.pitch) this._onPitch(res.pitch, t);
+      }
+    }
+    this.lastT = t;
+    this._queueDraw();
+  }
+
+  _isSim() {
+    return this.kind === 'sim';
+  }
+
+  _activeCal() {
+    const c = this._isSim() ? this.simCal : this.S.cal;
+    if (!c) return null;
+    if (this.frameW && (c.frame.width !== this.frameW || c.frame.height !== this.frameH)) return null;
+    return withCamera(c, this._isSim() ? this.simCamera : this.S.camera);
+  }
+
+  _rebuildPipeline() {
+    this.pipeline = null;
+    this.clipBuf = null;
+    this.shift = null;
+    this._shiftWarned = false;
+    const cal = this._activeCal();
+    this._updateCalibStatus();
+    if (!cal || !this.frameW) return;
+    this.pipeline = new Pipeline({
+      frameWidth: this.frameW,
+      frameHeight: this.frameH,
+      cal,
+      zone: this.S.zone,
+      catchDepthM: this.S.catchDepthM,
+      threshold: this.S.threshold,
+      roiScale: this.S.roiScale,
+    });
+    const { roi } = this.pipeline;
+    this.clipBuf = new ClipBuffer(roi.w, roi.h, { seconds: 0.9 });
+    if (!this._isSim()) this.shift = new ShiftMonitor(platePatch(cal, roi), roi.w);
+  }
+
+  _onPitch(p, t) {
+    const truth = this._isSim() ? this.source.truthAt(p.tFront, this.S.zone) : null;
+    this.counts[p.call]++;
+    this._updateCounts();
+    this.lastPitch = { ...p, shownAt: performance.now() };
+    this._showCall(p, truth);
+    this.voice.announce(p.call, { boundary: p.boundary });
+    navigator.vibrate?.(p.call === 'strike' ? [70, 50, 70] : 60);
+
+    if (!this.session) return;
+    const cal = this._activeCal();
+    const clip = this._cutClip(p, cal);
+    const perfMs = performance.now() - Math.max(0, t - p.tFront) * 1000;
+    this.session.savePitch(p, { zone: { ...this.S.zone }, cal, frameTime: p.tFront, perfMs, clip, truth });
+  }
+
+  _cutClip(p, cal) {
+    if (!this.clipBuf || !p.track?.length) return null;
+    const { roi } = this.pipeline;
+    const xs = p.track.map((q) => q.x);
+    const ys = p.track.map((q) => q.y);
+    for (const c of zoneCornersImage(cal, this.S.zone, PLATE_HALF_CM)) {
+      xs.push(c.x);
+      ys.push(c.y);
+    }
+    xs.push(cal.L.x, cal.R.x);
+    ys.push(cal.L.y, cal.R.y);
+    const m = Math.max(40, 4 * this.pipeline.dPlate);
+    const x0 = Math.max(roi.x, Math.floor(Math.min(...xs) - m));
+    const y0 = Math.max(roi.y, Math.floor(Math.min(...ys) - m));
+    const x1 = Math.min(roi.x + roi.w, Math.ceil(Math.max(...xs) + m));
+    const y1 = Math.min(roi.y + roi.h, Math.ceil(Math.max(...ys) + m));
+    const crop = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    const frames = this.clipBuf.extract(p.track[0].t - 0.12, p.track[p.track.length - 1].t + 0.1, {
+      x: crop.x - roi.x, y: crop.y - roi.y, w: crop.w, h: crop.h,
+    });
+    return { crop, frames };
+  }
+
+  _undoLast() {
+    const rec = this.session?.undoLast();
+    if (!rec) {
+      this.toast('취소할 판정이 없습니다');
+      return;
+    }
+    this.counts[rec.call] = Math.max(0, this.counts[rec.call] - 1);
+    this._updateCounts();
+    this.lastPitch = null;
+    this.toast('마지막 판정을 "투구 아님"으로 표시했습니다');
+  }
+
+  _markMissed() {
+    if (!this.session) return;
+    const perfMs = performance.now();
+    this.session.markMissed({ frameTime: this.lastT, perfMs });
+    this.toast(`놓친 투구 표시 (${this.session.markerSeq}개)`);
+  }
+
+  // ---------- 표시 ----------
+  _showCall(p, truth) {
+    const el = $('callText');
+    el.textContent = p.call === 'strike' ? '스트라이크' : '볼';
+    el.className = `call-text ${p.call}`;
+    const sub = [];
+    if (p.boundary) sub.push('경계');
+    if (p.speedKmh) sub.push(`약 ${Math.round(p.speedKmh)}km/h`);
+    if (truth) sub.push(`정답 ${truth.call === 'strike' ? '스트라이크' : '볼'} ${truth.call === p.call ? '✓' : '✗'}`);
+    $('callSub').textContent = sub.join(' · ');
+    $('callBanner').hidden = false;
+    clearTimeout(this._bannerTimer);
+    this._bannerTimer = setTimeout(() => ($('callBanner').hidden = true), 2500);
+  }
+
+  _updateCounts() {
+    $('countBox').innerHTML = `<span class="s">S ${this.counts.strike}</span><span class="b">B ${this.counts.ball}</span>`;
+  }
+
+  _updateZoneUi() {
+    $('zoneBox').textContent = `존 ${this.S.zone.bottom}~${this.S.zone.top}cm`;
+    $('zoneTopVal').textContent = this.S.zone.top;
+    $('zoneBottomVal').textContent = this.S.zone.bottom;
+  }
+
+  _setStatus(t) {
+    $('liveStatus').textContent = t;
+  }
+
+  _setWarn(t) {
+    $('liveWarn').hidden = !t;
+    $('liveWarn').textContent = t || '';
+  }
+
+  _setHint(t) {
+    $('hint').hidden = !t;
+    $('hint').textContent = t || '';
+  }
+
+  _countFps() {
+    const f = this.fps;
+    f.n++;
+    const now = performance.now();
+    if (now - f.since < 1000) return;
+    f.value = (f.n * 1000) / (now - f.since);
+    f.n = 0;
+    f.since = now;
+    const parts = [`${this.frameW}×${this.frameH}`, `${f.value.toFixed(0)}fps`];
+    if (this.kind === 'camera' && f.value < 50) parts.push('⚠ 60fps 이상 권장');
+    if (this.kind === 'sim') parts.unshift('시뮬레이션');
+    if (this.kind === 'file') parts.unshift('영상 파일');
+    this._setStatus(parts.join(' · '));
+    $('recStatus').hidden = !this.session?.recordingVideo;
+    if (this.session?.recordingVideo) $('recStatus').textContent = `● 녹화 ${(this.session.videoBytes / 1e6).toFixed(0)}MB`;
+  }
+
+  _layout() {
+    const dpr = window.devicePixelRatio || 1;
+    this.overlay.width = Math.round(this.viewport.clientWidth * dpr);
+    this.overlay.height = Math.round(this.viewport.clientHeight * dpr);
+    this._queueDraw();
+  }
+
+  _fit() {
+    const vw = this.viewport.clientWidth;
+    const vh = this.viewport.clientHeight;
+    const sw = this.frameW || 1;
+    const sh = this.frameH || 1;
+    const scale = Math.min(vw / sw, vh / sh);
+    return { scale, ox: (vw - sw * scale) / 2, oy: (vh - sh * scale) / 2, vw, vh };
+  }
+
+  _clientToSource(cx, cy) {
+    const rect = this.viewport.getBoundingClientRect();
+    const lx = ((cx - rect.left) * this.viewport.clientWidth) / rect.width;
+    const ly = ((cy - rect.top) * this.viewport.clientHeight) / rect.height;
+    const f = this._fit();
+    return { x: (lx - f.ox) / f.scale, y: (ly - f.oy) / f.scale, lx, ly };
+  }
+
+  _setZoom(scale, lx = 0, ly = 0) {
+    const sw = this.stage.clientWidth;
+    const sh = this.stage.clientHeight;
+    this.zoom = scale === 1 ? { scale: 1, tx: 0, ty: 0 } : { scale, tx: sw / 2 - lx * scale, ty: sh / 2 - ly * scale };
+    this.viewport.style.transform = `translate(${this.zoom.tx}px, ${this.zoom.ty}px) scale(${this.zoom.scale})`;
+    this._queueDraw();
+  }
+
+  _queueDraw() {
+    if (this._drawQueued) return;
+    this._drawQueued = true;
+    requestAnimationFrame(() => {
+      this._drawQueued = false;
+      this._draw();
+    });
+  }
+
+  _draw() {
+    const o = this.octx;
+    const dpr = window.devicePixelRatio || 1;
+    o.setTransform(1, 0, 0, 1, 0, 0);
+    o.clearRect(0, 0, this.overlay.width, this.overlay.height);
+    if (!this.frameW) return;
+    const f = this._fit();
+    o.setTransform(dpr * f.scale, 0, 0, dpr * f.scale, dpr * f.ox, dpr * f.oy);
+    const px = 1 / (f.scale * this.zoom.scale);
+    const cal = this._activeCal();
+    const line = (a, b) => {
+      o.beginPath();
+      o.moveTo(a.x, a.y);
+      o.lineTo(b.x, b.y);
+      o.stroke();
+    };
+
+    if (cal) {
+      o.strokeStyle = '#ffd23c';
+      o.lineWidth = 2 * px;
+      line(cal.L, cal.R);
+      const zc = zoneCornersImage(cal, this.S.zone, PLATE_HALF_CM);
+      o.strokeStyle = 'rgba(80, 200, 255, 0.95)';
+      o.lineWidth = 2 * px;
+      o.beginPath();
+      zc.forEach((p, i) => (i ? o.lineTo(p.x, p.y) : o.moveTo(p.x, p.y)));
+      o.closePath();
+      o.stroke();
+      o.strokeStyle = 'rgba(80, 200, 255, 0.3)';
+      o.lineWidth = px;
+      for (const k of [1, 2]) {
+        const X = -PLATE_HALF_CM + (2 * PLATE_HALF_CM * k) / 3;
+        const Y = this.S.zone.bottom + ((this.S.zone.top - this.S.zone.bottom) * k) / 3;
+        line(planeToImage(cal, X, this.S.zone.bottom), planeToImage(cal, X, this.S.zone.top));
+        line(planeToImage(cal, -PLATE_HALF_CM, Y), planeToImage(cal, PLATE_HALF_CM, Y));
+      }
+    }
+
+    if (this.S.debug && this.pipeline) {
+      const r = this.pipeline.roi;
+      o.setLineDash([8 * px, 6 * px]);
+      o.strokeStyle = 'rgba(255,255,255,0.35)';
+      o.lineWidth = px;
+      o.strokeRect(r.x, r.y, r.w, r.h);
+      o.setLineDash([]);
+      o.strokeStyle = 'rgba(255, 0, 255, 0.9)';
+      for (const c of this.candidates) {
+        o.beginPath();
+        o.arc(c.x, c.y, c.d / 2 + 3 * px, 0, Math.PI * 2);
+        o.stroke();
+      }
+      o.strokeStyle = 'rgba(255, 160, 0, 0.9)';
+      for (const tr of this.tracks) {
+        if (tr.points.length < 2) continue;
+        o.beginPath();
+        tr.points.forEach((p, i) => (i ? o.lineTo(p.x, p.y) : o.moveTo(p.x, p.y)));
+        o.stroke();
+      }
+    }
+
+    const lp = this.lastPitch;
+    if (lp && cal && performance.now() - lp.shownAt < 5000) {
+      const color = lp.call === 'strike' ? '#ff5a3c' : '#2ecc71';
+      o.strokeStyle = color;
+      o.lineWidth = 2 * px;
+      o.beginPath();
+      lp.track.forEach((p, i) => (i ? o.lineTo(p.x, p.y) : o.moveTo(p.x, p.y)));
+      o.stroke();
+      const c = planeToImage(cal, lp.best.P0.X, lp.best.P0.Y);
+      o.fillStyle = color + 'aa';
+      o.beginPath();
+      o.arc(c.x, c.y, BALL_RADIUS_CM * cal.pxPerCm, 0, Math.PI * 2);
+      o.fill();
+      if (lp.boundary) {
+        o.strokeStyle = '#ffd23c';
+        o.stroke();
+      }
+    }
+
+    if (this.calibFirst) {
+      o.fillStyle = '#ffd23c';
+      o.beginPath();
+      o.arc(this.calibFirst.x, this.calibFirst.y, 4 * px, 0, Math.PI * 2);
+      o.fill();
+    }
+  }
+
+  // ---------- 보정 ----------
+  _beginPlate() {
+    if (!this.frameW) {
+      this.toast('영상이 아직 나오지 않았습니다');
+      return;
+    }
+    this._closeSheets();
+    this.calibMode = 'center';
+    this.calibFirst = null;
+    this._setZoom(1);
+    this._setHint('홈플레이트 근처를 탭하세요 (확대됩니다)');
+  }
+
+  _onTap(e) {
+    if (this.calibMode === 'idle') {
+      if (this.kind === 'file') this.source?.togglePause();
+      return;
+    }
+    const p = this._clientToSource(e.clientX, e.clientY);
+    if (this.calibMode === 'center') {
+      const f = this._fit();
+      const z = Math.min(8, Math.max(3, (f.vw * 0.5) / (90 * f.scale)));
+      this._setZoom(z, p.lx, p.ly);
+      this.calibMode = 'first';
+      this._setHint('플레이트 앞쪽 모서리(투수 쪽 직선)의 한쪽 끝을 탭하세요');
+    } else if (this.calibMode === 'first') {
+      this.calibFirst = { x: p.x, y: p.y };
+      this.calibMode = 'second';
+      this._setHint('같은 모서리의 반대쪽 끝을 탭하세요');
+      this._queueDraw();
+    } else if (this.calibMode === 'second') {
+      try {
+        const cam = this._isSim() ? this.simCamera : this.S.camera;
+        const cal = buildCalibration(this.calibFirst, { x: p.x, y: p.y }, cam, { width: this.frameW, height: this.frameH });
+        this._applyCalibration(cal);
+        this._setHint('보정 완료. 하늘색 존이 플레이트 위에 맞게 보이는지 확인하세요');
+        setTimeout(() => this._setHint(''), 3500);
+      } catch (err) {
+        this._setHint(err.message);
+        setTimeout(() => this._setHint(''), 3000);
+      }
+      this.calibMode = 'idle';
+      this.calibFirst = null;
+      this._setZoom(1);
+    }
+  }
+
+  _applyCalibration(cal) {
+    if (this._isSim()) this.simCal = cal;
+    else {
+      this.S.cal = cal;
+      this.save();
+    }
+    this._setWarn('');
+    this._rebuildPipeline();
+    this.session?.noteCalibration(withCamera(cal, this._isSim() ? this.simCamera : this.S.camera));
+  }
+
+  _autoCalibrateSim() {
+    const { corners, camera } = this.source.autoCalibration();
+    this.simCamera = camera;
+    this.simCal = buildCalibration(corners[0], corners[1], camera, { width: this.simCanvas.width, height: this.simCanvas.height });
+    this._fillCalibInputs();
+    this._rebuildPipeline();
+  }
+
+  _updateCalibStatus() {
+    const el = $('calibStatus');
+    const raw = this._isSim() ? this.simCal : this.S.cal;
+    const cal = this._activeCal();
+    if (!raw) {
+      el.textContent = '보정되지 않음';
+      el.className = 'note bad';
+    } else if (!cal) {
+      el.textContent = `영상 크기가 보정 때(${raw.frame.width}×${raw.frame.height})와 다릅니다. 다시 보정하세요.`;
+      el.className = 'note bad';
+    } else {
+      el.textContent = `${this._isSim() ? '[시뮬레이션] ' : ''}보정됨 · 플레이트 ${(cal.pxPerCm * 43.18).toFixed(0)}px · 공 약 ${(cal.pxPerCm * 7.3).toFixed(1)}px`;
+      el.className = 'note ok';
+      if (cal.pxPerCm * 7.3 < 6) {
+        el.textContent += ' · ⚠ 공이 너무 작게 보입니다. 줌을 높이세요';
+        el.className = 'note bad';
+      }
+    }
+  }
+
+  _fillCalibInputs() {
+    const cam = this._isSim() && this.simCamera ? this.simCamera : this.S.camera;
+    $('camDist').value = cam.distanceM;
+    $('camHeight').value = cam.heightM;
+    $('camOffset').value = cam.offsetM;
+    $('catchDepth').value = this.S.catchDepthM;
+    for (const id of ['camDist', 'camHeight', 'camOffset']) $(id).disabled = this._isSim();
+  }
+
+  async _setupCameraControls() {
+    const sel = $('deviceSelect');
+    const cams = await listCameras();
+    sel.innerHTML = '<option value="">기본 후면 카메라</option>';
+    for (const c of cams) {
+      const o = document.createElement('option');
+      o.value = c.deviceId;
+      o.textContent = c.label || `카메라 ${sel.length}`;
+      sel.append(o);
+    }
+    sel.value = this.S.deviceId && cams.some((c) => c.deviceId === this.S.deviceId) ? this.S.deviceId : '';
+    const z = this.source.zoomRange();
+    $('zoomLabel').hidden = !z;
+    if (z) {
+      const r = $('zoom');
+      Object.assign(r, { min: z.min, max: z.max, step: z.step });
+      let v = z.value;
+      if (this.S.zoom != null && this.S.zoom >= z.min && this.S.zoom <= z.max) {
+        v = this.S.zoom;
+        await this.source.setZoom(v).catch(() => {});
+      }
+      r.value = v;
+      $('zoomValue').textContent = `${(+v).toFixed(1)}x`;
+    }
+    const canFocus = this.source.canLockFocus();
+    $('focusLabel').hidden = !canFocus;
+    $('focusLock').checked = this.S.focusLock;
+    if (canFocus && this.S.focusLock) this.source.setFocusLocked(true).catch(() => {});
+  }
+
+  // ---------- 시트 ----------
+  _openSheet(id) {
+    const el = $(id);
+    const wasOpen = !el.hidden;
+    this._closeSheets();
+    if (wasOpen) return;
+    el.hidden = false;
+    if (id === 'sheetCalib') {
+      this._fillCalibInputs();
+      this._updateCalibStatus();
+    }
+    if (id === 'sheetMore') {
+      $('liveVoice').value = this.S.voiceMode;
+      $('liveThreshold').value = this.S.threshold;
+      $('liveDebug').checked = this.S.debug;
+      $('liveRecord').checked = this.S.recordVideo;
+      $('playbackRate').value = this.S.playbackRate;
+      $('slowFactor').value = this.S.slowFactor;
+    }
+  }
+
+  _closeSheets() {
+    for (const id of ['sheetCalib', 'sheetZone', 'sheetMore']) $(id).hidden = true;
+  }
+
+  _changed({ rebuild = true } = {}) {
+    this.save();
+    this.session?.noteSettings();
+    if (rebuild) this._rebuildPipeline();
+    this._updateZoneUi();
+    this._queueDraw();
+  }
+
+  // ---------- 화면 유지 ----------
+  async _wakeLock() {
+    try {
+      this._wl = await navigator.wakeLock?.request('screen');
+    } catch { /* 지원 안 함 */ }
+    if (!this._wlHandler) {
+      this._wlHandler = () => {
+        if (document.visibilityState === 'visible' && this.source) this._wakeLock();
+      };
+      document.addEventListener('visibilitychange', this._wlHandler);
+    }
+  }
+
+  _releaseWakeLock() {
+    this._wl?.release?.().catch(() => {});
+    this._wl = null;
+  }
+
+  _enterFullscreen() {
+    const el = document.documentElement;
+    if (el.requestFullscreen && !document.fullscreenElement) {
+      el.requestFullscreen({ navigationUI: 'hide' })
+        .then(() => screen.orientation?.lock?.('landscape').catch(() => {}))
+        .catch(() => {});
+    }
+  }
+
+  // ---------- 이벤트 ----------
+  _bind() {
+    this.overlay.addEventListener('pointerup', (e) => this._onTap(e));
+    $('btnExit').addEventListener('click', async () => {
+      await this.exit();
+      this.go('home');
+    });
+    $('btnCalib').addEventListener('click', () => this._openSheet('sheetCalib'));
+    $('btnZone').addEventListener('click', () => this._openSheet('sheetZone'));
+    $('btnLiveMore').addEventListener('click', () => this._openSheet('sheetMore'));
+    $('btnMissed').addEventListener('click', () => this._markMissed());
+    $('btnUndo').addEventListener('click', () => this._undoLast());
+    $('btnPause').addEventListener('click', () => {
+      this.paused = !this.paused;
+      $('btnPause').classList.toggle('on', this.paused);
+      $('btnPause').textContent = this.paused ? '재개' : '멈춤';
+      $('pauseStatus').hidden = !this.paused;
+      if (!this.paused) this.pipeline?.reset();
+    });
+    document.querySelectorAll('.sheet [data-close]').forEach((b) => b.addEventListener('click', () => this._closeSheets()));
+    $('btnPlate').addEventListener('click', () => this._beginPlate());
+    $('btnAutoCalib').addEventListener('click', () => {
+      this._autoCalibrateSim();
+      this.toast('자동 보정했습니다');
+    });
+    $('liveWarn').addEventListener('click', () => this._openSheet('sheetCalib'));
+
+    const num = (id, set, opts) =>
+      $(id).addEventListener('change', (e) => {
+        const v = parseFloat(e.target.value);
+        if (!Number.isFinite(v)) return;
+        set(v);
+        this._changed(opts);
+      });
+    num('camDist', (v) => (this.S.camera.distanceM = v));
+    num('camHeight', (v) => (this.S.camera.heightM = v));
+    num('camOffset', (v) => (this.S.camera.offsetM = v));
+    num('catchDepth', (v) => (this.S.catchDepthM = v));
+    num('liveThreshold', (v) => (this.S.threshold = v));
+    num('playbackRate', (v) => {
+      this.S.playbackRate = v;
+      if (this.kind === 'file') this.source.video.playbackRate = v;
+    }, { rebuild: false });
+    num('slowFactor', (v) => {
+      this.S.slowFactor = v;
+      if (this.kind === 'file') this.source.slowFactor = v;
+    }, { rebuild: false });
+
+    $('liveVoice').addEventListener('change', (e) => {
+      this.S.voiceMode = e.target.value;
+      this._changed({ rebuild: false });
+    });
+    $('liveDebug').addEventListener('change', (e) => {
+      this.S.debug = e.target.checked;
+      this._changed({ rebuild: false });
+    });
+    $('liveRecord').addEventListener('change', (e) => {
+      this.S.recordVideo = e.target.checked;
+      this._changed({ rebuild: false });
+    });
+    $('btnTestVoice').addEventListener('click', async () => {
+      await this.voice.unlock();
+      this.voice.announce('strike');
+      setTimeout(() => this.voice.announce('ball'), 1300);
+    });
+
+    // 존
+    const presets = $('heightPresets');
+    for (const h of [155, 160, 165, 170, 175, 180, 185, 190]) {
+      const b = document.createElement('button');
+      b.textContent = `키 ${h}`;
+      b.addEventListener('click', () => {
+        this.S.batterHeight = h;
+        this.S.zone = zoneFromHeight(h);
+        this._changed();
+      });
+      presets.append(b);
+    }
+    document.querySelectorAll('[data-zone]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const k = b.dataset.zone;
+        this.S.zone[k] += +b.dataset.d;
+        if (this.S.zone.top - this.S.zone.bottom < 20) this.S.zone[k] -= +b.dataset.d;
+        this._changed();
+      }),
+    );
+
+    // 카메라
+    $('deviceSelect').addEventListener('change', async (e) => {
+      this.S.deviceId = e.target.value;
+      this.S.zoom = null;
+      this.save();
+      this.toast('렌즈를 바꾸면 다시 보정해야 합니다');
+      const kind = this.kind;
+      await this.exit(true);
+      this.enter(kind);
+    });
+    $('zoom').addEventListener('input', async (e) => {
+      const v = +e.target.value;
+      $('zoomValue').textContent = `${v.toFixed(1)}x`;
+      this.S.zoom = v;
+      this.save();
+      try { await this.source?.setZoom?.(v); } catch (err) { console.warn(err); }
+      if (this.S.cal) this._setWarn('줌을 바꿨습니다. 다시 보정하세요.');
+    });
+    $('focusLock').addEventListener('change', async (e) => {
+      this.S.focusLock = e.target.checked;
+      this.save();
+      try { await this.source?.setFocusLocked?.(e.target.checked); } catch (err) { this.toast('초점 고정 실패'); }
+    });
+  }
+}
+
+function cameraHelp(e) {
+  if (e?.name === 'NotAllowedError') return '카메라 권한이 거부되었습니다. 브라우저/설정에서 카메라를 허용하세요.';
+  if (e?.name === 'NotFoundError') return '카메라를 찾을 수 없습니다.';
+  if (!window.isSecureContext) return 'HTTPS 주소로 접속해야 카메라를 쓸 수 있습니다.';
+  return '카메라를 시작하지 못했습니다. 다른 앱이 카메라를 쓰고 있지 않은지 확인하세요.';
+}

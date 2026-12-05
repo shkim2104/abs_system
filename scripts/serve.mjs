@@ -22,8 +22,12 @@ const TYPES = {
   '.mp3': 'audio/mpeg',
   '.m4a': 'audio/mp4',
   '.wav': 'audio/wav',
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
 };
-const PUBLIC = ['/index.html', '/manifest.webmanifest', '/sw.js', '/css/', '/js/', '/icons/', '/voice/'];
+// samples/ 는 개발용 시험 영상 (git에는 올리지 않음)
+const PUBLIC = ['/index.html', '/manifest.webmanifest', '/sw.js', '/css/', '/js/', '/icons/', '/voice/', '/samples/', '/dev/'];
 
 function handler(req, res) {
   let p;

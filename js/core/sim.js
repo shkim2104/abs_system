@@ -203,21 +203,79 @@ function drawShape(buf, region, s) {
 }
 
 export class GrayRenderer {
+  /**
+   * @param {any[]} staticShapes
+   * @param {{x:number,y:number,w:number,h:number}} region
+   * @param {{noise?:number, seed?:number, texture?:number}} opts
+   *   texture: 배경에 나뭇잎·그물 같은 잔무늬를 더한다 (밝기 진폭). 카메라가 조금만 움직여도 차이가 크게 나는 배경.
+   */
   constructor(staticShapes, region, opts = {}) {
     this.region = region;
-    this.bg = new Float32Array(region.w * region.h);
+    const { w, h } = region;
+    this.bg = new Float32Array(w * h);
     for (const s of staticShapes) drawShape(this.bg, region, s);
-    this.buf = new Float32Array(region.w * region.h);
-    const noiseAmp = opts.noise ?? 4;
     const nr = mulberry32(opts.seed ?? 7);
+    if (opts.texture) {
+      const cell = 3;
+      const gw = Math.ceil(w / cell) + 2;
+      const grid = new Float32Array(gw * (Math.ceil(h / cell) + 2)).map(() => (nr() - 0.5) * 2 * opts.texture);
+      for (let y = 0; y < h; y++) {
+        const gy = y / cell;
+        const y0 = Math.floor(gy);
+        const fy = gy - y0;
+        for (let x = 0; x < w; x++) {
+          const gx = x / cell;
+          const x0 = Math.floor(gx);
+          const fx = gx - x0;
+          const a = grid[y0 * gw + x0] * (1 - fx) + grid[y0 * gw + x0 + 1] * fx;
+          const b = grid[(y0 + 1) * gw + x0] * (1 - fx) + grid[(y0 + 1) * gw + x0 + 1] * fx;
+          const i = y * w + x;
+          this.bg[i] = Math.min(255, Math.max(0, this.bg[i] + a * (1 - fy) + b * fy));
+        }
+      }
+    }
+    this.buf = new Float32Array(w * h);
+    const noiseAmp = opts.noise ?? 4;
     this.noise = new Float32Array(1 << 16);
     for (let i = 0; i < this.noise.length; i++) this.noise[i] = (nr() + nr() + nr() - 1.5) * noiseAmp * 2;
   }
 
-  /** @returns {Uint8Array} */
-  frame(dynamicShapes, out, rng) {
-    this.buf.set(this.bg);
-    for (const s of dynamicShapes) drawShape(this.buf, this.region, s);
+  /** 배경을 (dx, dy) 픽셀만큼 옮겨 그린다 (소수 픽셀은 선형 보간). 손떨림·삼각대 흔들림 흉내. */
+  _shiftedBg(dx, dy) {
+    const { w, h } = this.region;
+    const { bg, buf } = this;
+    const ix = Math.floor(dx);
+    const iy = Math.floor(dy);
+    const fx = dx - ix;
+    const fy = dy - iy;
+    for (let y = 0; y < h; y++) {
+      const sy0 = Math.min(h - 1, Math.max(0, y - iy - 1));
+      const sy1 = Math.min(h - 1, Math.max(0, y - iy));
+      for (let x = 0; x < w; x++) {
+        const sx0 = Math.min(w - 1, Math.max(0, x - ix - 1));
+        const sx1 = Math.min(w - 1, Math.max(0, x - ix));
+        const top = bg[sy0 * w + sx0] * fx + bg[sy0 * w + sx1] * (1 - fx);
+        const bot = bg[sy1 * w + sx0] * fx + bg[sy1 * w + sx1] * (1 - fx);
+        buf[y * w + x] = top * fy + bot * (1 - fy);
+      }
+    }
+  }
+
+  /**
+   * @param {any[]} dynamicShapes
+   * @param {Uint8Array} out
+   * @param {() => number} [rng]
+   * @param {{dx:number, dy:number}} [shift] 화면 전체 이동 (픽셀)
+   * @returns {Uint8Array}
+   */
+  frame(dynamicShapes, out, rng, shift) {
+    if (shift && (shift.dx || shift.dy)) {
+      this._shiftedBg(shift.dx, shift.dy);
+      for (const s of dynamicShapes) drawShape(this.buf, this.region, { ...s, cx: s.cx + shift.dx, cy: s.cy + shift.dy });
+    } else {
+      this.buf.set(this.bg);
+      for (const s of dynamicShapes) drawShape(this.buf, this.region, s);
+    }
     const off = Math.floor((rng ? rng() : Math.random()) * 65536);
     const n = this.buf.length;
     for (let i = 0; i < n; i++) {

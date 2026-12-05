@@ -7,7 +7,13 @@ import {
   createCamera, plateFrontCorners, generatePitch, truthJudge, staticScene, dynamicScene, GrayRenderer, mulberry32,
 } from '../js/core/sim.js';
 
-export function evaluate({ pitches = 100, fps = 120, seed = 1, zone = { bottom: 45, top: 105 }, boundaryCm = 3, camera: camOpts } = {}) {
+/**
+ * shakePx: 카메라 흔들림 진폭(픽셀). 손으로 들고 찍거나 바람에 삼각대가 흔들리는 상황 (약 0.5Hz로 천천히 움직임).
+ * texture: 배경 잔무늬 진폭 (나뭇잎·그물). 둘 다 0이면 이상적인 조건.
+ */
+export function evaluate({
+  pitches = 100, fps = 120, seed = 1, zone = { bottom: 45, top: 105 }, boundaryCm = 3, camera: camOpts, shakePx = 0, texture = 0,
+} = {}) {
   const camera = createCamera(camOpts);
   const [a, b] = plateFrontCorners(camera);
   const cal = buildCalibration(a, b, camera.calibCamera(), { width: camera.width, height: camera.height });
@@ -20,11 +26,15 @@ export function evaluate({ pitches = 100, fps = 120, seed = 1, zone = { bottom: 
     const pitch = generatePitch(rng);
     const truth = truthJudge(pitch, zone);
     const pipe = new Pipeline({ frameWidth: camera.width, frameHeight: camera.height, cal, zone, catchDepthM: 0.55 });
-    if (!renderer) renderer = new GrayRenderer(scene, pipe.roi, { seed: seed + 11 });
+    if (!renderer) renderer = new GrayRenderer(scene, pipe.roi, { seed: seed + 11, texture });
     const gray = new Uint8Array(pipe.roi.w * pipe.roi.h);
     let result = null;
-    for (let t = -0.3; t < pitch.tCatch + 0.3 && !result; t += 1 / fps) {
-      renderer.frame(dynamicScene(camera, pitch, t, rng), gray, rng);
+    const phase = rng() * Math.PI * 2;
+    for (let t = -0.5; t < pitch.tCatch + 0.3 && !result; t += 1 / fps) {
+      const shift = shakePx
+        ? { dx: shakePx * Math.sin(Math.PI * t + phase), dy: shakePx * Math.cos(Math.PI * 0.8 * t + phase * 1.3) }
+        : null;
+      renderer.frame(dynamicScene(camera, pitch, t, rng), gray, rng, shift);
       const r = pipe.processGray(gray, t);
       if (r.pitch) result = r.pitch;
     }
@@ -68,9 +78,11 @@ if (process.argv[1]?.endsWith('sim-eval.mjs')) {
   const pitches = +(process.argv[2] ?? 100);
   const fps = +(process.argv[3] ?? 120);
   const seed = +(process.argv[4] ?? 1);
+  const shakePx = +(process.argv[5] ?? 0);
+  const texture = +(process.argv[6] ?? 0);
   const t0 = Date.now();
-  const s = evaluate({ pitches, fps, seed });
-  console.log(`fps=${fps}, 투구 ${pitches}개, ${(Date.now() - t0) / 1000}s`);
+  const s = evaluate({ pitches, fps, seed, shakePx, texture });
+  console.log(`fps=${fps}, 투구 ${pitches}개, 흔들림 ${shakePx}px, 배경무늬 ${texture}, ${(Date.now() - t0) / 1000}s`);
   console.table(summarize(s));
   for (const e of s.errors.slice(0, 10)) console.log(JSON.stringify(e));
 }

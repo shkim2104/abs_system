@@ -64,3 +64,21 @@ test('시뮬레이션 60fps: 모든 투구 검출, 명확한 공은 95% 이상 �
   assert.equal(s.detected, s.total);
   assert.ok(s.clearCorrect / s.clear >= 0.95, JSON.stringify(s.errors));
 });
+
+test('시뮬레이션: 카메라가 흔들리고 배경이 잔무늬(나뭇잎)여도 잡음을 공으로 착각하지 않는다', () => {
+  const s = evaluate({ pitches: 30, fps: 30, seed: 13, shakePx: 4, texture: 50 });
+  assert.ok(s.detected >= s.total - 1);
+  assert.ok(s.clearCorrect / s.clear >= 0.95, JSON.stringify(s.errors));
+  const rms = (a) => Math.sqrt(a.reduce((x, v) => x + v * v, 0) / a.length);
+  assert.ok(rms(s.posErrX) < 5 && rms(s.posErrY) < 8, `위치 오차 ${rms(s.posErrX)}, ${rms(s.posErrY)}`);
+});
+
+test('추적기: 제자리에서 깜빡이는 잡음은 크기가 줄어도 투구로 보지 않는다', () => {
+  const tr = new PitchTracker();
+  let got = null;
+  // 실제 영상에서 나온 잡음 궤적: 한 번 움직인 뒤 같은 자리에 머물며 크기만 조금씩 변함
+  const pts = [[384, 545, 3.5], [391, 541, 3.7], [391, 541, 3.7], [391, 541, 3.3], [391, 541, 3.3], [391, 541, 3.1]];
+  pts.forEach(([x, y, d], i) => { got = tr.update(i / 24, [{ x, y, d }]) ?? got; });
+  for (let i = 0; i < 6; i++) got = tr.update((pts.length + i) / 24, []) ?? got;
+  assert.equal(got, null);
+});

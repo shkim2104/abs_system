@@ -13,7 +13,8 @@ export class BallDetector {
   /**
    * @param {number} width
    * @param {number} height
-   * @param {{threshold?:number, alpha?:number, minD?:number, maxD?:number, maxFgFraction?:number}} opts
+   * @param {{threshold?:number, alpha?:number, minD?:number, maxD?:number, maxFgFraction?:number,
+   *          noiseK?:number, stuckFrames?:number, maxAspect?:number, minFill?:number}} opts
    */
   constructor(width, height, opts = {}) {
     this.w = width;
@@ -23,12 +24,23 @@ export class BallDetector {
     this.minD = opts.minD ?? 4;
     this.maxD = opts.maxD ?? 60;
     this.maxFgFraction = opts.maxFgFraction ?? 0.25;
+    // 픽셀마다 "평소에 얼마나 흔들리는지"(나뭇잎, 그물, 압축 잡음, 카메라 미세 흔들림)를 기억해
+    // 그만큼 문턱값을 올린다. 조용한 곳은 threshold 그대로, 시끄러운 곳은 noiseK × 평소 변화량.
+    this.noiseK = opts.noiseK ?? 4;
+    // 이만큼 연속으로 전경인 픽셀은 공이 아니라 배경 변화로 보고 배경에 흡수한다 (유령 제거).
+    this.stuckFrames = opts.stuckFrames ?? 8;
+    // 모양 필터: 공은 빠르게 움직이면 번져서 길쭉해진다. 30fps 이하 영상도 받도록 여유 있게 둔다.
+    this.maxAspect = opts.maxAspect ?? 3;
+    this.minFill = opts.minFill ?? 0.4;
     const n = width * height;
     this.bg = new Float32Array(n);
+    this.noise = new Float32Array(n);
+    this.fgRun = new Uint8Array(n);
     this.mask = new Uint8Array(n);
     this.stack = new Int32Array(n);
     this.ready = false;
     this.frames = 0;
+    this.lastFgFraction = 0;
   }
 
   reset() {
@@ -36,42 +48,66 @@ export class BallDetector {
     this.frames = 0;
   }
 
+  _rebase(gray) {
+    const { bg, noise, fgRun } = this;
+    for (let i = 0; i < bg.length; i++) bg[i] = gray[i];
+    noise.fill(0);
+    fgRun.fill(0);
+    this.frames = 1;
+  }
+
   /** @param {Uint8Array|Uint8ClampedArray} gray */
   process(gray) {
-    const { w, h, bg, mask } = this;
+    const { w, h, bg, noise, mask } = this;
     const n = w * h;
     if (!this.ready) {
-      for (let i = 0; i < n; i++) bg[i] = gray[i];
+      this._rebase(gray);
       this.ready = true;
-      this.frames = 1;
       return [];
     }
 
     const T = this.threshold;
+    const K = this.noiseK;
     let fg = 0;
     for (let i = 0; i < n; i++) {
       const d = gray[i] - bg[i];
-      if (d > T || d < -T) {
+      const thr = Math.max(T, K * noise[i]);
+      if (d > thr || d < -thr) {
         mask[i] = 1;
         fg++;
       } else {
         mask[i] = 0;
       }
     }
+    this.lastFgFraction = fg / n;
 
-    // 조명 급변·카메라 흔들림: 배경을 새로 잡는다.
+    // 조명 급변·카메라 이동: 배경을 새로 잡는다.
     if (fg > n * this.maxFgFraction) {
-      for (let i = 0; i < n; i++) bg[i] = gray[i];
-      this.frames = 1;
+      this._rebase(gray);
       return [];
     }
 
-    const blobs = this.frames >= 3 ? this._blobs(gray) : [];
+    // 배경을 새로 잡은 직후에는 잡음 지도가 아직 없으므로 잠시 학습만 한다.
+    const blobs = this.frames >= 4 ? this._blobs(gray) : [];
 
     const a = this.alpha;
     const aSlow = a * 0.05;
+    const aN = this.frames < 10 ? 0.3 : 0.05;
+    const { fgRun } = this;
+    const stuck = this.stuckFrames;
+    const cap = 2 * T; // 공이 한두 프레임 지나가도 잡음 지도가 크게 오르지 않게 상한을 둔다
     for (let i = 0; i < n; i++) {
-      bg[i] += (mask[i] ? aSlow : a) * (gray[i] - bg[i]);
+      const d = gray[i] - bg[i];
+      const ad = d < 0 ? -d : d;
+      noise[i] += aN * ((ad < cap ? ad : cap) - noise[i]);
+      if (mask[i]) {
+        // 오래 전경으로 남은 픽셀은 배경이 바뀐 것: 빠르게 흡수
+        if (fgRun[i] < 255) fgRun[i]++;
+        bg[i] += (fgRun[i] > stuck ? a * 2 : aSlow) * d;
+      } else {
+        fgRun[i] = 0;
+        bg[i] += a * d;
+      }
     }
     this.frames++;
     return blobs;
@@ -122,7 +158,7 @@ export class BallDetector {
       const bh = maxy - miny + 1;
       const aspect = Math.max(bw, bh) / Math.min(bw, bh);
       const fill = area / (bw * bh);
-      if (aspect > 2.2 || fill < 0.45) continue;
+      if (aspect > this.maxAspect || fill < this.minFill) continue;
       out.push({ x: sx / sw + 0.5, y: sy / sw + 0.5, d, area, fill, aspect, contrast: sw / area });
     }
     return out;

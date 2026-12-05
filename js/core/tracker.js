@@ -67,6 +67,12 @@ export class PitchTracker {
     if (last.t - first.t > this.maxDuration) return false;
     const avgD = p.reduce((s, q) => s + q.d, 0) / p.length;
     if (Math.hypot(last.x - first.x, last.y - first.y) < 1.5 * avgD) return false;
+    // 제자리에 머문 프레임이 많으면 공이 아니라 잡음(나뭇잎, 그물 등)이다.
+    let still = 0;
+    for (let i = 1; i < p.length; i++) {
+      if (Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y) < Math.max(1, 0.15 * p[i].d)) still++;
+    }
+    if (still > 0.3 * (p.length - 1)) return false;
     // 투수 뒤 카메라에서 공은 멀어진다 → 화면상 지름이 작아진다 (1/d 가 시간에 따라 증가)
     const slope = regressSlope(p.map((q) => q.t), p.map((q) => 1 / q.d));
     return slope > 0;

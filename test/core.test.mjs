@@ -73,6 +73,61 @@ test('시뮬레이션: 카메라가 흔들리고 배경이 잔무늬(나뭇잎)�
   assert.ok(rms(s.posErrX) < 5 && rms(s.posErrY) < 8, `위치 오차 ${rms(s.posErrX)}, ${rms(s.posErrY)}`);
 });
 
+test('판정: 공이 포수까지 오지 않고 날아오는 중에 끊기면 판정하지 않는다', () => {
+  const cal = buildCalibration({ x: 900, y: 700 }, { x: 1000, y: 700 }, cam, { width: 1920, height: 1080 });
+  const dPlate = 7.3 * cal.pxPerCm; // 약 17px
+  const mk = (dEnd) => Array.from({ length: 8 }, (_, i) => ({
+    t: i / 60, x: 950, y: 560 + i * 12, d: dEnd * (1 + (7 - i) * 0.06),
+  }));
+  assert.equal(judgePitch(mk(2.5 * dPlate), cal, { bottom: 45, top: 105 }), null);
+  assert.notEqual(judgePitch(mk(1.0 * dPlate), cal, { bottom: 45, top: 105 }), null);
+});
+
+test('검출기: 흰 공(배경보다 밝음)만 후보로 잡고, 어두운 물체는 무시한다', async () => {
+  const { BallDetector } = await import('../js/core/detector.js');
+  const w = 80;
+  const h = 80;
+  const frame = (val) => {
+    const g = new Uint8Array(w * h).fill(100);
+    if (val != null) for (let y = 36; y < 44; y++) for (let x = 36; x < 44; x++) g[y * w + x] = val;
+    return g;
+  };
+  const run = (val) => {
+    const det = new BallDetector(w, h, { minD: 3, maxD: 20 });
+    for (let i = 0; i < 6; i++) det.process(frame(null));
+    return det.process(frame(val));
+  };
+  assert.equal(run(230).length, 1);
+  assert.equal(run(20).length, 0);
+});
+
+test('추적기: 포구 뒤 미트 속 공(반대로 튀고 커진 점)을 궤적 끝에 붙이지 않는다', () => {
+  // sample1.mp4 실제 기록: 2.00초에 공이 도착한 뒤 2.04~2.17초 미트 속 공이 붙어 위치가 1m 넘게 틀어졌던 경우
+  const ball = [[1.67, 348, 535, 11], [1.71, 363, 542, 9.7], [1.75, 373, 548, 8.55], [1.79, 381, 554, 6.74],
+    [1.83, 393, 565, 5.07], [1.88, 397, 570, 4.71], [2.0, 409, 590, 3]];
+  const mitt = [2.04, 2.08, 2.13, 2.17, 2.21, 2.25, 2.29].map((t) => [t, 398, 584, 5]);
+  const tr = new PitchTracker();
+  let got = null;
+  for (const [t, x, y, d] of [...ball, ...mitt]) got = tr.update(t, [{ x, y, d }]) ?? got;
+  for (let i = 1; i < 10; i++) got = tr.update(2.29 + i / 24, []) ?? got;
+  assert.ok(got);
+  assert.equal(got.points.at(-1).t, 2.0);
+});
+
+test('판정: 미트에 잡혀 멈춘 공이 보이면 포구 시점으로 판정한다 (먼 곳으로 늘려 계산하지 않음)', () => {
+  // sample1.mp4를 앱에서 돌린 실제 기록. 예전에는 크기 추정으로 0.14초 뒤까지 늘려 계산해 X가 50cm로 튀었다.
+  const cal = buildCalibration({ x: 391.75, y: 652.14 }, { x: 410.85, y: 652.14 }, { distanceM: 18, heightM: 1.5, offsetM: 0 },
+    { width: 720, height: 1280 });
+  const track = [[1.67, 348, 535, 10.82], [1.71, 363, 542, 9.68], [1.75, 373, 548, 8.58], [1.79, 381, 554, 6.81],
+    [1.83, 393, 565, 5.19], [1.88, 398, 570, 4.67], [1.92, 400, 575, 4.47], [2.0, 400, 604, 4.33], [2.04, 400, 603, 3.96],
+    [2.08, 400, 603, 4.4], [2.13, 400, 603, 4.05]].map(([t, x, y, d]) => ({ t, x, y, d }));
+  const p = judgePitch(track, cal, { bottom: 45, top: 105 });
+  assert.equal(p.method, 'catch');
+  const end = imageToPlane(cal, 400, 604);
+  assert.ok(Math.abs(p.best.P0.X - end.X) < 10, `X ${p.best.P0.X} vs ${end.X}`);
+  assert.equal(p.tCatch, 2.0);
+});
+
 test('추적기: 제자리에서 깜빡이는 잡음은 크기가 줄어도 투구로 보지 않는다', () => {
   const tr = new PitchTracker();
   let got = null;

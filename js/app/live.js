@@ -11,6 +11,7 @@ import { SessionRecorder } from './session-recorder.js';
 import { zoneFromHeight } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
+export const CALL_COLOR = { strike: '#ffd400', ball: '#2ecc71' };
 
 export class LiveScreen {
   constructor({ settings, save, voice, toast, go }) {
@@ -370,7 +371,7 @@ export class LiveScreen {
     };
 
     if (cal) {
-      o.strokeStyle = '#ffd23c';
+      o.strokeStyle = 'rgba(255, 255, 255, 0.9)';
       o.lineWidth = 2 * px;
       line(cal.L, cal.R);
       const zc = zoneCornersImage(cal, this.S.zone, PLATE_HALF_CM);
@@ -412,22 +413,37 @@ export class LiveScreen {
       }
     }
 
+    // 포구 순간에 판정이 나면, 공이 존을 지난 위치를 다음 투구까지 표시한다 (스트라이크 노랑, 볼 초록).
     const lp = this.lastPitch;
-    if (lp && cal && performance.now() - lp.shownAt < 5000) {
-      const color = lp.call === 'strike' ? '#ff5a3c' : '#2ecc71';
-      o.strokeStyle = color;
+    if (lp && cal) {
+      const color = CALL_COLOR[lp.call];
+      const fresh = performance.now() - lp.shownAt < 3000;
+      if (fresh) {
+        o.strokeStyle = color;
+        o.globalAlpha = 0.6;
+        o.lineWidth = 2 * px;
+        o.beginPath();
+        lp.track.forEach((p, i) => (i ? o.lineTo(p.x, p.y) : o.moveTo(p.x, p.y)));
+        o.stroke();
+        o.globalAlpha = 1;
+      }
+      const c = planeToImage(cal, lp.best.P0.X, lp.best.P0.Y);
+      const r = Math.max(BALL_RADIUS_CM * cal.pxPerCm, 6 * px);
+      o.fillStyle = color;
+      o.strokeStyle = 'rgba(0, 0, 0, 0.8)';
       o.lineWidth = 2 * px;
       o.beginPath();
-      lp.track.forEach((p, i) => (i ? o.lineTo(p.x, p.y) : o.moveTo(p.x, p.y)));
-      o.stroke();
-      const c = planeToImage(cal, lp.best.P0.X, lp.best.P0.Y);
-      o.fillStyle = color + 'aa';
-      o.beginPath();
-      o.arc(c.x, c.y, BALL_RADIUS_CM * cal.pxPerCm, 0, Math.PI * 2);
+      o.arc(c.x, c.y, r, 0, Math.PI * 2);
       o.fill();
+      o.stroke();
       if (lp.boundary) {
-        o.strokeStyle = '#ffd23c';
+        // 경계 공: 바깥에 흰 점선 고리
+        o.strokeStyle = '#ffffff';
+        o.setLineDash([3 * px, 3 * px]);
+        o.beginPath();
+        o.arc(c.x, c.y, r + 4 * px, 0, Math.PI * 2);
         o.stroke();
+        o.setLineDash([]);
       }
     }
 

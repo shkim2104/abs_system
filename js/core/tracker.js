@@ -51,6 +51,23 @@ export class PitchTracker {
     return { x: last.x, y: last.y, gate: Math.max(5 * last.d, 50) };
   }
 
+  /**
+   * 날아가던 공은 갑자기 거꾸로 움직이지 않는다. 궤적이 분명히 움직이는 중인데 후보가 반대 방향이면 붙이지 않는다.
+   * (포구 직후 미트 속 공·글러브가 궤적 끝에 붙어 위치 계산을 망치는 것을 막는다)
+   */
+  _reverses(tr, c) {
+    const p = tr.points;
+    if (p.length < 3) return false;
+    const a = p[p.length - 2];
+    const b = p[p.length - 1];
+    const vx = b.x - a.x;
+    const vy = b.y - a.y;
+    const step = Math.hypot(vx, vy);
+    if (step < 0.5 * b.d) return false;
+    const dot = ((c.x - b.x) * vx + (c.y - b.y) * vy) / step;
+    return dot < -0.5 * b.d;
+  }
+
   _isStatic(tr) {
     const p = tr.points;
     if (p.length < 4) return false;
@@ -68,11 +85,14 @@ export class PitchTracker {
     const avgD = p.reduce((s, q) => s + q.d, 0) / p.length;
     if (Math.hypot(last.x - first.x, last.y - first.y) < 1.5 * avgD) return false;
     // 제자리에 머문 프레임이 많으면 공이 아니라 잡음(나뭇잎, 그물 등)이다.
+    // 단, 끝부분의 정지(미트에 잡힌 공)는 빼고 센다.
+    const isStill = (i) => Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y) < Math.max(1.2, 0.15 * p[i].d);
+    let end = p.length;
+    while (end > 2 && isStill(end - 1)) end--;
+    if (end < this.minPoints) return false;
     let still = 0;
-    for (let i = 1; i < p.length; i++) {
-      if (Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y) < Math.max(1, 0.15 * p[i].d)) still++;
-    }
-    if (still > 0.3 * (p.length - 1)) return false;
+    for (let i = 1; i < end; i++) if (isStill(i)) still++;
+    if (still > 0.3 * (end - 1)) return false;
     // 투수 뒤 카메라에서 공은 멀어진다 → 화면상 지름이 작아진다 (1/d 가 시간에 따라 증가)
     const slope = regressSlope(p.map((q) => q.t), p.map((q) => 1 / q.d));
     return slope > 0;
@@ -92,7 +112,7 @@ export class PitchTracker {
         const c = cands[j];
         const dist = Math.hypot(c.x - pr.x, c.y - pr.y);
         const ratio = c.d / lastD;
-        if (dist < pr.gate && ratio > 0.5 && ratio < 1.8) pairs.push({ tr, j, dist });
+        if (dist < pr.gate && ratio > 0.5 && ratio < 1.5 && !this._reverses(tr, c)) pairs.push({ tr, j, dist });
       }
     }
     pairs.sort((a, b) => a.dist - b.dist);

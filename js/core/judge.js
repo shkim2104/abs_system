@@ -63,16 +63,20 @@ export function zoneMargin(X, Y, zone) {
   );
 }
 
-/** 맨 끝의 정지한 점(미트 안의 공)은 제거한다. */
+/** 맨 끝의 정지한 점(미트 안의 공)은 제거한다. 남은 마지막 점 = 공이 미트에 들어간 순간. */
 function trimStaticTail(pts) {
   const out = [...pts];
+  let trimmed = 0;
   while (out.length > 4) {
     const a = out[out.length - 2];
     const b = out[out.length - 1];
-    if (Math.hypot(b.x - a.x, b.y - a.y) < 0.15 * b.d) out.pop();
-    else break;
+    // 작은 공은 제자리에서도 1픽셀 정도 흔들려 보인다
+    if (Math.hypot(b.x - a.x, b.y - a.y) < Math.max(1.2, 0.15 * b.d)) {
+      out.pop();
+      trimmed++;
+    } else break;
   }
-  return out;
+  return { pts: out, trimmed };
 }
 
 /**
@@ -83,7 +87,9 @@ function trimStaticTail(pts) {
  */
 export function judgePitch(points, cal, zone, cfg = {}) {
   if (!cal || !points || points.length < 4) return null;
-  const pts = trimStaticTail([...points].sort((a, b) => a.t - b.t));
+  const { pts, trimmed } = trimStaticTail([...points].sort((a, b) => a.t - b.t));
+  // 궤적 끝에서 공이 멈춰 보였다 = 미트에 잡힌 것이 화면에 보였다. 이때는 크기 추정보다 포구 시점을 믿는다.
+  const caughtSeen = trimmed >= 2;
   const n = pts.length;
   const Dp = cal.camera.distanceM;
   const catchDepth = cfg.catchDepthM ?? 0.55;
@@ -110,11 +116,16 @@ export function judgePitch(points, cal, zone, cfg = {}) {
   const speedValid = vSize > 15 && vSize < 50;
   const v = speedValid ? vSize : DEFAULT_SPEED_MS;
 
+  // 포구 시점에만 판정: 공이 플레이트(포수) 근처까지 와서 사라진 궤적만 판정한다.
+  // 끝 무렵 공이 플레이트에서 보일 크기보다 한참 크면 아직 날아오는 중에 끊긴 것(또는 공이 아닌 것)이다.
+  const dEnd = median(pts.slice(-3).map((p) => p.d));
+  if (cfg.requireCatch !== false && !caughtSeen && dEnd > (cfg.maxEndSizeRatio ?? 1.5) * dPlate) return null;
+
   const tEnd = ts[n - 1];
   let tFront;
   let method;
   const DendSize = fitD ? polyval(fitD, tEnd) : NaN;
-  if (speedValid && DendSize < Dp - 2.5) {
+  if (speedValid && DendSize < Dp - 2.5 && !caughtSeen) {
     // 궤적이 플레이트 한참 앞에서 끊김 (가려짐 등) → 크기 기반 거리로 통과 시점 추정
     tFront = (Dp - fitD[0]) / fitD[1];
     method = 'size';
@@ -131,7 +142,9 @@ export function judgePitch(points, cal, zone, cfg = {}) {
   const minPts = Math.min(6, n);
   if (idx.length < minPts) idx = Array.from({ length: minPts }, (_, k) => n - minPts + k);
   const wt = idx.map((i) => ts[i]);
-  const deg = idx.length >= 6 ? 2 : 1;
+  // 마지막 점보다 한참 뒤로 늘려 계산해야 하면(공이 일찍 가려짐) 2차 곡선은 크게 튈 수 있으므로 직선으로 늘린다.
+  const extrapolating = tBack > tEnd + 1.5 * frameDt;
+  const deg = idx.length >= 6 && !extrapolating ? 2 : 1;
   const fx = polyfit(wt, idx.map((i) => plane[i].X), deg);
   const fy = polyfit(wt, idx.map((i) => plane[i].Y), deg);
   if (!fx || !fy) return null;
@@ -163,6 +176,7 @@ export function judgePitch(points, cal, zone, cfg = {}) {
     method,
     speedKmh: speedValid ? vSize * 3.6 : null,
     tFront: tFront + t0,
+    tCatch: pts[n - 1].t,
     nPoints: n,
   };
 }

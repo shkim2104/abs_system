@@ -32,6 +32,9 @@ export class BallDetector {
     // 모양 필터: 공은 빠르게 움직이면 번져서 길쭉해진다. 30fps 이하 영상도 받도록 여유 있게 둔다.
     this.maxAspect = opts.maxAspect ?? 3;
     this.minFill = opts.minFill ?? 0.4;
+    // 흰 공만: 배경보다 밝아진 부분이 이 비율 이상인 덩어리만 공 후보로 본다 (0이면 끔).
+    // 포수 장비·그림자·어두운 옷이 움직여 생긴 덩어리를 걸러낸다.
+    this.minBright = opts.minBright ?? 0.6;
     const n = width * height;
     this.bg = new Float32Array(n);
     this.noise = new Float32Array(n);
@@ -125,6 +128,7 @@ export class BallDetector {
       let area = 0;
       let peak = 0;
       let sw = 0;
+      let swPos = 0;
       let sx = 0;
       let sy = 0;
       let minx = w;
@@ -135,10 +139,12 @@ export class BallDetector {
         const i = stack[--sp];
         const y = (i / w) | 0;
         const x = i - y * w;
-        const wt = Math.abs(gray[i] - bg[i]);
+        const diff = gray[i] - bg[i];
+        const wt = diff < 0 ? -diff : diff;
         area++;
         if (wt > peak) peak = wt;
         sw += wt;
+        if (diff > 0) swPos += wt;
         sx += wt * x;
         sy += wt * y;
         if (x < minx) minx = x;
@@ -159,7 +165,9 @@ export class BallDetector {
       const aspect = Math.max(bw, bh) / Math.min(bw, bh);
       const fill = area / (bw * bh);
       if (aspect > this.maxAspect || fill < this.minFill) continue;
-      out.push({ x: sx / sw + 0.5, y: sy / sw + 0.5, d, area, fill, aspect, contrast: sw / area });
+      const bright = sw > 0 ? swPos / sw : 0;
+      if (bright < this.minBright) continue;
+      out.push({ x: sx / sw + 0.5, y: sy / sw + 0.5, d, area, fill, aspect, bright, contrast: sw / area });
     }
     return out;
   }

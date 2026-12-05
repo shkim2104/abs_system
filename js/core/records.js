@@ -23,10 +23,17 @@ export function makePitchRecord({ id, sessionId, seq, result, zone, settings, wa
     marginCm: round(result.marginCm, 2),
     X: round(result.X, 2),
     Y: round(result.Y, 2),
-    best: { X: round(result.best.X, 2), Y: round(result.best.Y, 2), depthM: round(result.best.depthM, 3) },
+    best: {
+      X: round(result.best.X, 2),
+      Y: round(result.best.Y, 2),
+      depthM: round(result.best.depthM, 3),
+      // 화면에 그릴 때 쓰는 플레이트 앞면 기준 위치
+      P0: result.best.P0 ? { X: round(result.best.P0.X, 2), Y: round(result.best.P0.Y, 2) } : null,
+    },
     speedKmh: result.speedKmh == null ? null : round(result.speedKmh, 1),
     method: result.method,
     tFront: result.tFront,
+    tCatch: result.tCatch ?? null,
     nPoints: result.nPoints,
     track: (result.track ?? []).map((p) => ({ t: p.t, x: round(p.x, 2), y: round(p.y, 2), d: round(p.d, 2) })),
     zone: { ...zone },

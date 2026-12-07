@@ -3,6 +3,7 @@
 import { get, bySession } from './db.js';
 import { buildZip } from '../core/zip.js';
 import { pitchesToCsv, summarizePitches } from '../core/records.js';
+import { PATCH, PATCH_CH } from '../core/patches.js';
 
 const pad = (n, k = 4) => String(n).padStart(k, '0');
 
@@ -41,6 +42,11 @@ export async function buildSessionZip(sessionId, onProgress) {
     const clip = clipBy.get(p.id);
     onProgress?.(++i / pitches.length);
     if (!clip) continue;
+    if (clip.patches?.items?.length) {
+      files.push({ name: `train/${pad(p.seq)}.json`, data: JSON.stringify({ pitchId: p.id, seq: p.seq, patch: PATCH, channels: PATCH_CH, items: clip.patches.items }) });
+      files.push({ name: `train/${pad(p.seq)}.bin`, data: clip.patches.data });
+    }
+    if (!clip.frames?.length) continue;
     const dir = `clips/${pad(p.seq)}`;
     files.push({ name: `${dir}/clip.json`, data: JSON.stringify({ pitchId: p.id, crop: clip.crop, frames: clip.frames.map((f, k) => ({ file: `${pad(k, 3)}.jpg`, t: f.t })) }, null, 2) });
     for (let k = 0; k < clip.frames.length; k++) {
@@ -92,6 +98,9 @@ pitches.csv    투구 요약 표 (엑셀에서 열 수 있음)
 markers.json   "놓친 투구" 표시 시각
 clips/NNNN/    투구 클립: 처리 영역에서 잘라낸 회색조 프레임(JPEG)과 시각(clip.json)
                crop은 원본 영상 픽셀 좌표 기준 잘라낸 영역
+train/NNNN.*   AI 학습용 후보 조각. .bin = 조각마다 24×24×2바이트(밝기, 128+움직임/2),
+               .json의 items = 조각별 {t, x, y, d, ball(궤적 위=1, 잡음=0)}
+               PC에서: npm run train -- 내보낸파일.zip
 
 좌표: X = 플레이트 중앙 기준 좌우(cm, 화면 오른쪽 +), Y = 지면 기준 높이(cm)
 label: strike | ball | not_pitch | unknown | null(미입력)

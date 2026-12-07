@@ -1,7 +1,9 @@
 // 가상 투구로 판정 정확도를 잰다.
-//   node scripts/sim-eval.mjs [투구 수] [fps] [seed]
+//   node scripts/sim-eval.mjs [투구 수] [fps] [seed] [흔들림px] [배경무늬] [AI 모델 json]
 
+import fs from 'node:fs';
 import { Pipeline } from '../js/core/pipeline.js';
+import { BallNet } from '../js/core/ball-net.js';
 import { buildCalibration } from '../js/core/calibration.js';
 import {
   createCamera, plateFrontCorners, generatePitch, truthJudge, staticScene, dynamicScene, GrayRenderer, mulberry32,
@@ -10,9 +12,11 @@ import {
 /**
  * shakePx: 카메라 흔들림 진폭(픽셀). 손으로 들고 찍거나 바람에 삼각대가 흔들리는 상황 (약 0.5Hz로 천천히 움직임).
  * texture: 배경 잔무늬 진폭 (나뭇잎·그물). 둘 다 0이면 이상적인 조건.
+ * speedKmh: [최소, 최대] 구속 범위 (없으면 90~140km/h)
  */
 export function evaluate({
   pitches = 100, fps = 120, seed = 1, zone = { bottom: 45, top: 105 }, boundaryCm = 3, camera: camOpts, shakePx = 0, texture = 0,
+  classifier = null, speedKmh = null,
 } = {}) {
   const camera = createCamera(camOpts);
   const [a, b] = plateFrontCorners(camera);
@@ -23,9 +27,9 @@ export function evaluate({
 
   let renderer = null;
   for (let k = 0; k < pitches; k++) {
-    const pitch = generatePitch(rng);
+    const pitch = generatePitch(rng, speedKmh ? { speedKmh: speedKmh[0] + rng() * (speedKmh[1] - speedKmh[0]) } : {});
     const truth = truthJudge(pitch, zone);
-    const pipe = new Pipeline({ frameWidth: camera.width, frameHeight: camera.height, cal, zone, catchDepthM: 0.55 });
+    const pipe = new Pipeline({ frameWidth: camera.width, frameHeight: camera.height, cal, zone, catchDepthM: 0.55, classifier });
     if (!renderer) renderer = new GrayRenderer(scene, pipe.roi, { seed: seed + 11, texture });
     const gray = new Uint8Array(pipe.roi.w * pipe.roi.h);
     let result = null;
@@ -80,9 +84,11 @@ if (process.argv[1]?.endsWith('sim-eval.mjs')) {
   const seed = +(process.argv[4] ?? 1);
   const shakePx = +(process.argv[5] ?? 0);
   const texture = +(process.argv[6] ?? 0);
+  const modelFile = process.argv[7];
+  const classifier = modelFile ? BallNet.fromJSON(JSON.parse(fs.readFileSync(modelFile, 'utf8'))) : null;
   const t0 = Date.now();
-  const s = evaluate({ pitches, fps, seed, shakePx, texture });
-  console.log(`fps=${fps}, 투구 ${pitches}개, 흔들림 ${shakePx}px, 배경무늬 ${texture}, ${(Date.now() - t0) / 1000}s`);
+  const s = evaluate({ pitches, fps, seed, shakePx, texture, classifier });
+  console.log(`fps=${fps}, 투구 ${pitches}개, 흔들림 ${shakePx}px, 배경무늬 ${texture}${classifier ? ', AI 판별' : ''}, ${(Date.now() - t0) / 1000}s`);
   console.table(summarize(s));
   for (const e of s.errors.slice(0, 10)) console.log(JSON.stringify(e));
 }

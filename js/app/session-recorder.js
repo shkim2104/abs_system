@@ -96,8 +96,9 @@ export class SessionRecorder {
   /**
    * @param result judgePitch 결과 (+track)
    * @param clip {crop:{x,y,w,h}(원본 좌표), frames:[{t,w,h,data}]}
+   * @param patches AI 학습용 후보 조각 {data:Uint8Array, items:[{t,x,y,d,ball}]} (patches.js)
    */
-  savePitch(result, { zone, cal, frameTime, perfMs, clip, truth }) {
+  savePitch(result, { zone, cal, frameTime, perfMs, clip, truth, patches }) {
     const seq = ++this.seq;
     const rec = makePitchRecord({
       id: `${this.id}-p${String(seq).padStart(4, '0')}`,
@@ -115,11 +116,13 @@ export class SessionRecorder {
     this.session.pitchCount = seq;
     this.lastRecord = rec; // 저장이 끝나기 전에도 바로 참조할 수 있게
     return this._enqueue(async () => {
-      if (clip?.frames?.length && this.settings.saveClips) {
+      const saveFrames = clip?.frames?.length && this.settings.saveClips;
+      if (saveFrames || patches) {
         const frames = [];
-        for (const f of clip.frames) frames.push({ t: f.t, blob: await grayToJpeg(f) });
-        await put('clips', { pitchId: rec.id, sessionId: this.id, crop: clip.crop, frames });
-        rec.hasClip = true;
+        if (saveFrames) for (const f of clip.frames) frames.push({ t: f.t, blob: await grayToJpeg(f) });
+        await put('clips', { pitchId: rec.id, sessionId: this.id, crop: clip?.crop ?? null, frames, patches: patches ?? null });
+        rec.hasClip = frames.length > 0;
+        rec.patchCount = patches?.items.length ?? 0;
       }
       await put('pitches', rec);
       await this._saveSession();

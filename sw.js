@@ -1,7 +1,7 @@
 // 오프라인 실행용 서비스 워커: 앱 파일을 캐시해 야구장에서 인터넷 없이도 열리게 한다.
 // 앱 파일을 바꾸면 VERSION을 올린다.
 
-const VERSION = 'abs-v0.1.4';
+const VERSION = 'abs-v0.1.5';
 const SHELL = [
   './',
   './index.html',
@@ -21,6 +21,7 @@ const SHELL = [
   './js/app/db.js',
   './js/app/session-recorder.js',
   './js/app/exporter.js',
+  './js/app/ball-model.js',
   './js/core/constants.js',
   './js/core/calibration.js',
   './js/core/detector.js',
@@ -32,6 +33,8 @@ const SHELL = [
   './js/core/shift-monitor.js',
   './js/core/zip.js',
   './js/core/records.js',
+  './js/core/patches.js',
+  './js/core/ball-net.js',
 ];
 
 self.addEventListener('install', (e) => {

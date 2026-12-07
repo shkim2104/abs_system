@@ -79,11 +79,58 @@ function trimStaticTail(pts) {
   return { pts: out, trimmed };
 }
 
+/** 투구가 아니라고 본 이유 (화면 표시용) */
+export const REJECT_TEXT = {
+  depth: '멀어지지 않음 (크기 변화 없음)',
+  path: '경로가 꺾이거나 흔들림',
+  place: '스트라이크 존에서 너무 멂',
+  end: '포수까지 오지 않음',
+};
+
+/**
+ * 투구다운 움직임인지 본다. 투수 뒤 카메라에서 공은
+ *  - 빠르게 멀어진다: 화면 크기가 눈에 띄게 작아지고, 크기로 잰 거리가 초속 수십 m로 늘어난다
+ *  - 거의 곧게 날아간다: 경로가 꺾이거나 되돌아오지 않는다
+ * 옆으로 걷는 사람, 위로 던진 공, 손으로 흔드는 흰 물체, 반짝이는 잎은 크기가 거의 그대로이거나 경로가 흔들린다.
+ * @param pts 정지 꼬리를 뺀 궤적 (시간순)
+ * @param {number} vDepth 크기로 잰 멀어지는 속도 (m/s)
+ * @returns {null | {reason:string, shrink:number, straight:number, turn:number}} 투구가 아니면 이유
+ */
+export function pitchShapeReject(pts, vDepth, cfg = {}) {
+  const n = pts.length;
+  const head = median(pts.slice(0, 3).map((p) => p.d));
+  const tail = median(pts.slice(-3).map((p) => p.d));
+  const shrink = head / tail;
+  let path = 0;
+  for (let i = 1; i < n; i++) path += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+  const straight = path > 0 ? Math.hypot(pts[n - 1].x - pts[0].x, pts[n - 1].y - pts[0].y) / path : 0;
+  let turns = 0;
+  let steps = 0;
+  for (let i = 2; i < n; i++) {
+    const ax = pts[i - 1].x - pts[i - 2].x;
+    const ay = pts[i - 1].y - pts[i - 2].y;
+    const bx = pts[i].x - pts[i - 1].x;
+    const by = pts[i].y - pts[i - 1].y;
+    const la = Math.hypot(ax, ay);
+    const lb = Math.hypot(bx, by);
+    if (la < 1 || lb < 1) continue; // 1픽셀 미만 움직임은 방향을 믿을 수 없다
+    steps++;
+    if ((ax * bx + ay * by) / (la * lb) < 0.5) turns++; // 60° 넘게 꺾임
+  }
+  const turn = steps ? turns / steps : 0;
+  const info = { shrink, straight, turn, vDepth };
+  if (!(vDepth >= (cfg.minDepthSpeed ?? 9)) || shrink < (cfg.minShrink ?? 1.1)) return { reason: 'depth', ...info };
+  if (straight < (cfg.minStraight ?? 0.75) || turn > (cfg.maxTurn ?? 0.25)) return { reason: 'path', ...info };
+  return null;
+}
+
 /**
  * @param {{t:number,x:number,y:number,d:number}[]} points 화면 픽셀 궤적
  * @param {*} cal buildCalibration 결과
  * @param {{bottom:number, top:number}} zone 존 높이 (cm, 지면 기준)
- * @param {{catchDepthM?:number, boundaryCm?:number}} cfg
+ * @param {{catchDepthM?:number, boundaryCm?:number, shapeCheck?:boolean, requireCatch?:boolean,
+ *          onReject?:(r:{reason:string})=>void}} cfg
+ *   shapeCheck: 투구다운 움직임인지 검사 (기본 켬). onReject: 투구가 아니라고 본 이유를 받는다.
  */
 export function judgePitch(points, cal, zone, cfg = {}) {
   if (!cal || !points || points.length < 4) return null;
@@ -119,7 +166,15 @@ export function judgePitch(points, cal, zone, cfg = {}) {
   // 포구 시점에만 판정: 공이 플레이트(포수) 근처까지 와서 사라진 궤적만 판정한다.
   // 끝 무렵 공이 플레이트에서 보일 크기보다 한참 크면 아직 날아오는 중에 끊긴 것(또는 공이 아닌 것)이다.
   const dEnd = median(pts.slice(-3).map((p) => p.d));
-  if (cfg.requireCatch !== false && !caughtSeen && dEnd > (cfg.maxEndSizeRatio ?? 1.5) * dPlate) return null;
+  const reject = (r) => {
+    cfg.onReject?.(r);
+    return null;
+  };
+  if (cfg.requireCatch !== false && !caughtSeen && dEnd > (cfg.maxEndSizeRatio ?? 1.5) * dPlate) return reject({ reason: 'end', dEnd: dEnd / dPlate });
+  if (cfg.shapeCheck !== false) {
+    const bad = pitchShapeReject(pts, vSize, cfg);
+    if (bad) return reject(bad);
+  }
 
   const tEnd = ts[n - 1];
   let tFront;
@@ -161,8 +216,8 @@ export function judgePitch(points, cal, zone, cfg = {}) {
   const best = samples.reduce((a, b) => (b.margin > a.margin ? b : a));
   const mid = samples[K >> 1];
 
-  // 존과 동떨어진 결과는 투구가 아닌 것으로 본다 (다른 물체의 움직임 등)
-  if (Math.abs(mid.X) > 200 || mid.Y < -60 || mid.Y > 320) return null;
+  // 존과 동떨어진 결과는 투구가 아닌 것으로 본다 (다른 물체의 움직임 등). 폭투도 대부분 이 안에 든다.
+  if (Math.abs(mid.X) > 120 || mid.Y < -40 || mid.Y > 220) return reject({ reason: 'place', X: mid.X, Y: mid.Y });
 
   return {
     call: best.margin >= 0 ? 'strike' : 'ball',

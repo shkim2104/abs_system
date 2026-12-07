@@ -9,6 +9,9 @@ import { ShiftMonitor, platePatch } from '../core/shift-monitor.js';
 import { CameraSource, FileSource, SimSource, listCameras } from './sources.js';
 import { SessionRecorder } from './session-recorder.js';
 import { zoneFromHeight } from './settings.js';
+import { patchesForPitch } from '../core/patches.js';
+import { loadBallModel } from './ball-model.js';
+import { REJECT_TEXT } from '../core/judge.js';
 
 const $ = (id) => document.getElementById(id);
 export const CALL_COLOR = { strike: '#ffd400', ball: '#2ecc71' };
@@ -54,6 +57,7 @@ export class LiveScreen {
     this.counts = { strike: 0, ball: 0 };
     this.simCal = null;
     this.simCamera = null;
+    this.candLog = []; // 최근 프레임의 후보 기록 (AI 학습 데이터용) {t, cands}
   }
 
   // ---------- 시작/종료 ----------
@@ -73,6 +77,7 @@ export class LiveScreen {
     this._setStatus('시작하는 중…');
     this._enterFullscreen();
     try {
+      this.ballNet = await loadBallModel();
       let src;
       if (kind === 'camera') src = new CameraSource(this.video, { deviceId: this.S.deviceId || undefined });
       else if (kind === 'file') src = new FileSource(this.video, file, { playbackRate: this.S.playbackRate, slowFactor: this.S.slowFactor });
@@ -137,6 +142,7 @@ export class LiveScreen {
       if (t < this.lastT) {
         pipe.reset();
         this.clipBuf?.clear();
+        this.candLog = [];
       }
       const { roi } = pipe;
       if (this.work.width !== roi.w || this.work.height !== roi.h) {
@@ -156,9 +162,11 @@ export class LiveScreen {
       }
       if (!this.paused) {
         const res = pipe.processGray(this.gray, t);
+        this._logCandidates(t, res.rawCandidates);
         this.candidates = res.candidates;
         this.tracks = res.tracks;
         if (res.pitch) this._onPitch(res.pitch, t);
+        else if (res.rejected) this.lastReject = { text: REJECT_TEXT[res.rejected.reason] ?? res.rejected.reason, at: performance.now() };
       }
     }
     this.lastT = t;
@@ -192,6 +200,7 @@ export class LiveScreen {
       catchDepthM: this.S.catchDepthM,
       threshold: this.S.threshold,
       roiScale: this.S.roiScale,
+      classifier: this.S.ai ? this.ballNet : null,
     });
     const { roi } = this.pipeline;
     this.clipBuf = new ClipBuffer(roi.w, roi.h, { seconds: 0.9 });
@@ -210,8 +219,24 @@ export class LiveScreen {
     if (!this.session) return;
     const cal = this._activeCal();
     const clip = this._cutClip(p, cal);
+    const patches = this.S.collectPatches ? this._cutPatches(p) : null;
     const perfMs = performance.now() - Math.max(0, t - p.tFront) * 1000;
-    this.session.savePitch(p, { zone: { ...this.S.zone }, cal, frameTime: p.tFront, perfMs, clip, truth });
+    this.session.savePitch(p, { zone: { ...this.S.zone }, cal, frameTime: p.tFront, perfMs, clip, truth, patches });
+  }
+
+  _logCandidates(t, cands) {
+    const log = this.candLog;
+    log.push({ t, cands });
+    while (log.length && t - log[0].t > 1.6) log.shift();
+  }
+
+  /**
+   * AI 학습 데이터: 투구 구간 프레임의 후보마다 조각을 잘라 둔다.
+   * 궤적 위의 점 = 공(1), 나머지 후보 = 잡음(0). 검토 화면에서 "투구 아님"으로 표시하면 PC 학습 때 전부 잡음으로 바뀐다.
+   */
+  _cutPatches(p) {
+    if (!this.clipBuf) return null;
+    return patchesForPitch({ frames: this.clipBuf.frames, candLog: this.candLog, track: p.track, roi: this.pipeline.roi });
   }
 
   _cutClip(p, cal) {
@@ -307,6 +332,9 @@ export class LiveScreen {
     if (this.kind === 'camera' && f.value < 50) parts.push('⚠ 60fps 이상 권장');
     if (this.kind === 'sim') parts.unshift('시뮬레이션');
     if (this.kind === 'file') parts.unshift('영상 파일');
+    if (this.pipeline?.classifier) parts.push('AI');
+    // 흰 물체가 움직였지만 투구가 아니라고 본 경우, 잠깐 이유를 보여 준다
+    if (this.lastReject && now - this.lastReject.at < 3000) parts.push(`무시: ${this.lastReject.text}`);
     this._setStatus(parts.join(' · '));
     $('recStatus').hidden = !this.session?.recordingVideo;
     if (this.session?.recordingVideo) $('recStatus').textContent = `● 녹화 ${(this.session.videoBytes / 1e6).toFixed(0)}MB`;

@@ -1,6 +1,7 @@
 // 설정 화면
 
 import { storageInfo, requestPersist, openDb } from './db.js';
+import { loadBallModel, describeModel } from './ball-model.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -28,6 +29,9 @@ export class SettingsScreen {
     $('setRecordVideo').checked = S.recordVideo;
     $('setBitrate').value = String(S.videoBitrate);
     $('setSaveClips').checked = S.saveClips;
+    $('setCollectPatches').checked = S.collectPatches;
+    $('setAi').checked = S.ai;
+    loadBallModel().then((m) => ($('aiStatus').textContent = describeModel(m)));
     await this.voice.loadSounds().catch(() => {});
     this._voiceDesc();
     this._storage();
@@ -82,6 +86,8 @@ export class SettingsScreen {
     on('setRecordVideo', 'change', (e) => (S.recordVideo = e.target.checked));
     on('setBitrate', 'change', (e) => (S.videoBitrate = +e.target.value));
     on('setSaveClips', 'change', (e) => (S.saveClips = e.target.checked));
+    on('setCollectPatches', 'change', (e) => (S.collectPatches = e.target.checked));
+    on('setAi', 'change', (e) => (S.ai = e.target.checked));
     $('testStrike').addEventListener('click', async () => {
       await this.voice.unlock();
       this.voice.announce('strike');

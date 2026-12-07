@@ -9,6 +9,7 @@ export const DEFAULTS = {
   batterHeight: 175,
   threshold: 24,
   roiScale: 1,
+  ai: true, // 학습한 공 판별 모델(model/ball-classifier.json)이 있으면 사용
   debug: false,
   cal: null, // 실제 카메라 보정
   deviceId: '',
@@ -23,6 +24,7 @@ export const DEFAULTS = {
   recordVideo: true,
   videoBitrate: 4_000_000,
   saveClips: true,
+  collectPatches: true, // AI 학습용 후보 조각 저장
   // 영상 파일
   playbackRate: 0.5,
   slowFactor: 1,

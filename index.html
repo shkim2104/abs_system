@@ -197,7 +197,9 @@
         <label>검출 민감도 (낮을수록 민감, 기본 24)<input id="setThreshold" type="number" min="6" max="80" step="1"></label>
         <label>판정 영역 크기 배율 (기본 1)<input id="setRoiScale" type="number" min="0.5" max="2" step="0.1"></label>
         <label>포구 위치 (플레이트 앞 모서리에서 m, 기본 0.55)<input id="setCatchDepth" type="number" min="0" max="1.5" step="0.05"></label>
+        <label class="check"><input id="setAi" type="checkbox"> AI 공 판별 사용 (학습한 모델이 있을 때)</label>
       </div>
+      <p id="aiStatus" class="muted small"></p>
 
       <h3>데이터 저장</h3>
       <div class="grid2">
@@ -208,6 +210,7 @@
           <option value="8000000">높음 (약 3.6GB/시간)</option>
         </select></label>
         <label class="check"><input id="setSaveClips" type="checkbox"> 투구 클립 저장</label>
+        <label class="check"><input id="setCollectPatches" type="checkbox"> AI 학습 데이터 모으기 (투구당 약 0.2MB)</label>
       </div>
       <p id="setStorage" class="muted small"></p>
       <div class="row"><button id="btnPersist">저장 공간 유지 요청</button><button id="btnWipe" class="danger">모든 기록 삭제</button></div>

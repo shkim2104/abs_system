@@ -7,7 +7,7 @@ import { ReviewScreen } from './review.js';
 import { SettingsScreen } from './settings-screen.js';
 import { storageInfo, requestPersist, getAll } from './db.js';
 
-export const VERSION = '0.1.2';
+export const VERSION = '0.1.3';
 const $ = (id) => document.getElementById(id);
 
 const S = loadSettings();

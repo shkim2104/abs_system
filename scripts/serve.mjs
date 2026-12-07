@@ -27,7 +27,7 @@ const TYPES = {
   '.webm': 'video/webm',
 };
 // samples/ 는 개발용 시험 영상 (git에는 올리지 않음)
-const PUBLIC = ['/index.html', '/manifest.webmanifest', '/sw.js', '/css/', '/js/', '/icons/', '/voice/', '/samples/', '/dev/'];
+const PUBLIC = ['/index.html', '/manifest.webmanifest', '/sw.js', '/css/', '/js/', '/icons/', '/voice/', '/samples/', '/dev/', '/model/'];
 
 function handler(req, res) {
   let p;

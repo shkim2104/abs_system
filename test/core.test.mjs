@@ -137,3 +137,26 @@ test('추적기: 제자리에서 깜빡이는 잡음은 크기가 줄어도 투�
   for (let i = 0; i < 6; i++) got = tr.update((pts.length + i) / 24, []) ?? got;
   assert.equal(got, null);
 });
+
+test('투구 판별: 크기가 그대로인 움직임·꺾이는 경로는 투구가 아니다', async () => {
+  const { pitchShapeReject } = await import('../js/core/judge.js');
+  const line = (n, f) => Array.from({ length: n }, (_, i) => ({ t: i / 60, ...f(i) }));
+  // 옆으로 걷는 흰 물체: 크기 그대로
+  assert.equal(pitchShapeReject(line(12, (i) => ({ x: 100 + 6 * i, y: 300, d: 12 })), 0.5)?.reason, 'depth');
+  // 흔드는 물체: 크기는 줄어도 경로가 왔다 갔다
+  assert.equal(pitchShapeReject(line(16, (i) => ({ x: 300 + 40 * Math.sin(i), y: 300, d: 14 - 0.4 * i })), 20)?.reason, 'path');
+  // 투구: 작아지며 곧게
+  assert.equal(pitchShapeReject(line(12, (i) => ({ x: 300 + 2 * i, y: 200 + 8 * i, d: 24 - i })), 30), null);
+});
+
+test('시뮬레이션: 투구가 아닌 흰 물체의 움직임(위로 던진 공, 흔들기, 걷기, 반짝임, 송구)에는 판정을 내지 않는다', async () => {
+  const { falseAlarms } = await import('../scripts/sim-false.mjs');
+  const r = falseAlarms({ trials: 6, fps: 30, seed: 31 });
+  const calls = Object.entries(r).filter(([, v]) => v.calls).map(([k, v]) => `${k} ${v.calls}/${v.trials}`);
+  assert.deepEqual(calls, []);
+});
+
+test('시뮬레이션: 느린 공(55~75km/h)도 빠짐없이 판정한다', () => {
+  const s = evaluate({ pitches: 20, fps: 30, seed: 32, speedKmh: [55, 75] });
+  assert.equal(s.detected, s.total);
+});

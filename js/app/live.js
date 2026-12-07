@@ -18,6 +18,19 @@ import { REJECT_TEXT } from '../core/judge.js';
 
 const $ = (id) => document.getElementById(id);
 export const CALL_COLOR = { strike: '#ffd400', ball: '#2ecc71' };
+/** 존 위 판정 위치 표시: 뒤 영상이 비쳐 보이도록 반투명 채움 + 같은 색 얇은 테두리 */
+export const CALL_FILL = { strike: 'rgba(255, 212, 0, 0.35)', ball: 'rgba(46, 204, 113, 0.35)' };
+
+/** 판정 위치 원 그리기 (경기 화면·기록 검토 공용) */
+export function drawCallMark(o, call, x, y, r, lw) {
+  o.fillStyle = CALL_FILL[call];
+  o.strokeStyle = CALL_COLOR[call];
+  o.lineWidth = lw;
+  o.beginPath();
+  o.arc(x, y, r, 0, Math.PI * 2);
+  o.fill();
+  o.stroke();
+}
 
 export class LiveScreen {
   constructor({ settings, save, voice, toast, go }) {
@@ -201,6 +214,7 @@ export class LiveScreen {
       cal,
       zone: this.S.zone,
       catchDepthM: this.S.catchDepthM,
+      moundDistM: this.S.moundDistM ?? 18.44,
       threshold: this.S.threshold,
       roiScale: this.S.roiScale,
       classifier: this.S.ai ? this.ballNet : null,
@@ -458,7 +472,7 @@ export class LiveScreen {
       }
     }
 
-    // 포구 순간에 판정이 나면, 공이 존을 지난 위치를 다음 투구까지 표시한다 (스트라이크 노랑, 볼 초록).
+    // 포구 순간에 판정이 나면, 공이 존을 지난 위치를 다음 투구까지 표시한다 (스트라이크 노랑, 볼 초록, 반투명).
     const lp = this.lastPitch;
     if (lp && cal) {
       const color = CALL_COLOR[lp.call];
@@ -474,13 +488,7 @@ export class LiveScreen {
       }
       const c = planeToImage(cal, lp.best.P0.X, lp.best.P0.Y);
       const r = Math.max(BALL_RADIUS_CM * cal.pxPerCm, 6 * px);
-      o.fillStyle = color;
-      o.strokeStyle = 'rgba(0, 0, 0, 0.8)';
-      o.lineWidth = 2 * px;
-      o.beginPath();
-      o.arc(c.x, c.y, r, 0, Math.PI * 2);
-      o.fill();
-      o.stroke();
+      drawCallMark(o, lp.call, c.x, c.y, r, 1.5 * px);
       if (lp.boundary) {
         // 경계 공: 바깥에 흰 점선 고리
         o.strokeStyle = '#ffffff';

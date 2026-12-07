@@ -26,6 +26,7 @@ export class SettingsScreen {
     $('setThreshold').value = S.threshold;
     $('setRoiScale').value = S.roiScale;
     $('setCatchDepth').value = S.catchDepthM;
+    $('setMoundDist').value = S.moundDistM ?? 18.44;
     $('setRecordVideo').checked = S.recordVideo;
     $('setBitrate').value = String(S.videoBitrate);
     $('setSaveClips').checked = S.saveClips;
@@ -83,6 +84,7 @@ export class SettingsScreen {
     num('setThreshold', (v) => (S.threshold = v));
     num('setRoiScale', (v) => (S.roiScale = v));
     num('setCatchDepth', (v) => (S.catchDepthM = v));
+    num('setMoundDist', (v) => (S.moundDistM = v));
     on('setRecordVideo', 'change', (e) => (S.recordVideo = e.target.checked));
     on('setBitrate', 'change', (e) => (S.videoBitrate = +e.target.value));
     on('setSaveClips', 'change', (e) => (S.saveClips = e.target.checked));

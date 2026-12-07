@@ -5,6 +5,7 @@ const KEY = 'abs.settings.v1';
 export const DEFAULTS = {
   camera: { distanceM: 22, heightM: 1.5, offsetM: 1.0 },
   catchDepthM: 0.55,
+  moundDistM: 18.44, // 투수판 ~ 홈플레이트 (구속 계산용). 리틀야구 14.02
   zone: { bottom: 45, top: 105 },
   batterHeight: 175,
   threshold: 24,

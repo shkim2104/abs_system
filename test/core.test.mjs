@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCalibration, imageToPlane, planeToImage, planeToPhysical } from '../js/core/calibration.js';
-import { polyfit, polyval, zoneMargin, judgePitch } from '../js/core/judge.js';
+import { polyfit, polyval, zoneMargin, judgePitch, poleSpeed } from '../js/core/judge.js';
 import { PitchTracker } from '../js/core/tracker.js';
 import { evaluate } from '../scripts/sim-eval.mjs';
 
@@ -159,4 +159,27 @@ test('시뮬레이션: 투구가 아닌 흰 물체의 움직임(위로 던진 �
 test('시뮬레이션: 느린 공(55~75km/h)도 빠짐없이 판정한다', () => {
   const s = evaluate({ pitches: 20, fps: 30, seed: 32, speedKmh: [55, 75] });
   assert.equal(s.detected, s.total);
+});
+
+test('구속: 화면 위치만으로 구속을 구한다 (공 크기·첫 점 시각과 무관)', () => {
+  // 카메라(높이 1.5m, 옆 1m)에서 22m 앞 플레이트로 곧게 날아가는 공을 핀홀 카메라로 찍는다
+  const f = 1500;
+  for (const [kmh, delay, fps] of [[90, 0, 30], [130, 0.12, 60], [110, 0.05, 24]]) {
+    const v = kmh / 3.6;
+    const rel = { x: -1.2, y: 0.3, z: 22 - 16.84 }; // 카메라 기준, z = 카메라에서 앞으로
+    const tc = (22.55 - rel.z) / v;
+    const pts = [];
+    for (let t = delay; t < tc; t += 1 / fps) { // 마지막 점 = 포구 직전 프레임
+      const z = rel.z + v * t;
+      const x = rel.x + 0.4 * t;
+      const y = rel.y - 1.2 * t - 4.9 * t * t;
+      pts.push({ t, x: 960 + (f * x) / z, y: 540 - (f * y) / z, d: (f * 0.073) / z });
+    }
+    const last = pts[pts.length - 1].t;
+    const got = poleSpeed(pts, { tc: last + 0.5 / fps, Dp: 22, catchDepth: 0.55 }) * 3.6;
+    assert.ok(Math.abs(got - kmh) < 0.05 * kmh, `${kmh}km/h → ${got}`);
+  }
+  // 너무 짧게 보인 궤적은 구속을 내지 않는다
+  const short = Array.from({ length: 4 }, (_, i) => ({ t: i / 30, x: 900 + i, y: 500 + i, d: 8 }));
+  assert.equal(poleSpeed(short, { tc: 0.15, Dp: 22, catchDepth: 0.55 }), null);
 });

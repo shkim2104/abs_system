@@ -9,7 +9,7 @@ import { extractPatch, patchToInput, PATCH_BYTES } from './patches.js';
 export class Pipeline {
   /**
    * @param {{frameWidth:number, frameHeight:number, cal:any, zone:{bottom:number,top:number},
-   *          catchDepthM?:number, threshold?:number, roiScale?:number,
+   *          catchDepthM?:number, moundDistM?:number, threshold?:number, roiScale?:number,
    *          classifier?:import('./ball-net.js').BallNet|null, aiThreshold?:number, aiMax?:number}} opts
    *   classifier: 학습한 공 판별 모델. 있으면 후보마다 공일 확률을 매겨 낮은 것은 버린다.
    */
@@ -17,6 +17,7 @@ export class Pipeline {
     this.cal = opts.cal;
     this.zone = opts.zone;
     this.catchDepthM = opts.catchDepthM ?? 0.55;
+    this.moundDistM = opts.moundDistM ?? 18.44;
     this.roi = computeRoi(opts.cal, opts.frameWidth, opts.frameHeight, opts.roiScale ?? 1);
     const dPlate = ballDiameterAtPlatePx(opts.cal);
     this.dPlate = dPlate;
@@ -82,6 +83,7 @@ export class Pipeline {
     if (track && !this._leftRoi(track.points[track.points.length - 1])) {
       pitch = judgePitch(track.points, this.cal, this.zone, {
         catchDepthM: this.catchDepthM,
+        moundDistM: this.moundDistM,
         onReject: (r) => { rejected = { ...r, t, track: track.points }; },
       });
       if (pitch) pitch.track = track.points;

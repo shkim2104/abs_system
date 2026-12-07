@@ -197,6 +197,7 @@
         <label>검출 민감도 (낮을수록 민감, 기본 24)<input id="setThreshold" type="number" min="6" max="80" step="1"></label>
         <label>판정 영역 크기 배율 (기본 1)<input id="setRoiScale" type="number" min="0.5" max="2" step="0.1"></label>
         <label>포구 위치 (플레이트 앞 모서리에서 m, 기본 0.55)<input id="setCatchDepth" type="number" min="0" max="1.5" step="0.05"></label>
+        <label>투수판~홈플레이트 거리 (m, 구속 계산용. 기본 18.44, 리틀야구 14.02)<input id="setMoundDist" type="number" min="10" max="20" step="0.01"></label>
         <label class="check"><input id="setAi" type="checkbox"> AI 공 판별 사용 (학습한 모델이 있을 때)</label>
       </div>
       <p id="aiStatus" class="muted small"></p>

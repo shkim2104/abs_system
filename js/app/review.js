@@ -4,7 +4,7 @@ import { getAll, get, bySession, put, deleteSession } from './db.js';
 import { summarizePitches, LABELS } from '../core/records.js';
 import { zoneCornersImage, planeToImage } from '../core/calibration.js';
 import { PLATE_HALF_CM, BALL_RADIUS_CM } from '../core/constants.js';
-import { CALL_COLOR } from './live.js';
+import { CALL_COLOR, drawCallMark } from './live.js';
 import { buildSessionZip, buildSessionVideo, deliver, videoTimeOf } from './exporter.js';
 
 const $ = (id) => document.getElementById(id);
@@ -227,12 +227,7 @@ export class ReviewScreen {
     const tCatch = p.tCatch ?? p.track[p.track.length - 1]?.t;
     if (p.calibration && p.best?.P0 && tCatch != null && cur.t >= tCatch - 1e-6) {
       const q = planeToImage(p.calibration, p.best.P0.X, p.best.P0.Y);
-      c.fillStyle = color;
-      c.strokeStyle = 'rgba(0,0,0,0.8)';
-      c.beginPath();
-      c.arc(q.x - ox, q.y - oy, Math.max(4, BALL_RADIUS_CM * p.calibration.pxPerCm), 0, Math.PI * 2);
-      c.fill();
-      c.stroke();
+      drawCallMark(c, p.call, q.x - ox, q.y - oy, Math.max(4, BALL_RADIUS_CM * p.calibration.pxPerCm), 1.5);
     }
     $('clipInfo').textContent = `프레임 ${k + 1}/${bitmaps.length} · ${this.speed}배속 · 탭하면 멈춤`;
   }

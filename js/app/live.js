@@ -94,6 +94,8 @@ export class LiveScreen {
     $('lensBox').hidden = kind !== 'camera';
     $('fileControls').hidden = kind !== 'file';
     this._updateCounts();
+    // 타자를 아직 못 찾았으니 가상 존으로 시작 (직접 고른 키는 그대로)
+    if (this.S.autoBatter && this.S.batterSource !== 'manual') this._setVirtual({ quiet: true });
     this._updateZoneUi();
     this._closeSheets();
     this._setWarn('');
@@ -244,9 +246,16 @@ export class LiveScreen {
     const m = pickBatter(det.people, { Dp: cal.camera.distanceM });
     this.batterView = { ...det, batter: m, at: performance.now() };
     const ev = this.batterTrk.add(t, m);
-    if (!m && !this.batterTrk.settled) this._setBatterStatus(det.people.length ? `사람 ${det.people.length}명 · 타석에는 없음` : '타석에 선 타자를 찾는 중');
+    if (!m && !this.batterTrk.settled) {
+      const v = this.S.batterSource === 'virtual' ? `가상 존 (기준 키 ${this.S.batterHeight}cm) · ` : '';
+      this._setBatterStatus(v + (det.people.length ? `사람 ${det.people.length}명 · 타석에는 없음` : '타석에 선 타자를 찾는 중'));
+    }
     else if (m && !ev && !this.batterTrk.settled) this._setBatterStatus(`재는 중… 약 ${Math.round(m.height)}cm`);
     if (!ev) return;
+    if (ev.type === 'gone') {
+      this._setVirtual();
+      return;
+    }
     // 직접 고른 키는 같은 타자 동안 그대로 두고, 새 타자가 오면 자동으로 바꾼다
     if (ev.type === 'update' && this.S.batterSource === 'manual') return;
     this._setBatter(ev.height, 'auto', ev.type === 'new');
@@ -264,6 +273,22 @@ export class LiveScreen {
       this.toast(`새 타자: 키 약 ${h}cm → 존 ${this.S.zone.bottom}~${this.S.zone.top}cm`);
     }
     this._setBatterStatus(source === 'auto' ? `타자 키 ${h}cm (자동)` : `타자 키 ${h}cm (직접 고름)`);
+    this.save();
+    this.session?.noteSettings();
+    this._updateZoneUi();
+    this._queueDraw();
+  }
+
+  /** 타석에 타자가 없을 때(연습): 가상 키로 정규 규격(ABS 비율, 폭 47.18cm) 존을 만든다 */
+  _setVirtual({ quiet = false } = {}) {
+    const h = this.S.virtualHeight ?? 180;
+    const was = this.S.batterSource;
+    this.S.batterHeight = h;
+    this.S.batterSource = 'virtual';
+    this.S.zone = zoneFromHeight(h);
+    if (this.pipeline) this.pipeline.zone = this.S.zone;
+    this._setBatterStatus(`타자 없음 → 가상 존 (기준 키 ${h}cm)`);
+    if (!quiet && was !== 'virtual') this.toast(`타자 없음: 가상 존 ${this.S.zone.bottom}~${this.S.zone.top}cm`);
     this.save();
     this.session?.noteSettings();
     this._updateZoneUi();
@@ -416,8 +441,14 @@ export class LiveScreen {
   }
 
   _updateZoneUi() {
-    const src = this.S.batterSource === 'auto' ? '자동' : '직접';
-    $('zoneBox').textContent = `존 ${this.S.zone.bottom}~${this.S.zone.top}cm${this.S.batterHeight ? ` · 키 ${this.S.batterHeight}(${src})` : ''}`;
+    const z = `존 ${this.S.zone.bottom}~${this.S.zone.top}cm`;
+    if (this.S.batterSource === 'virtual') {
+      $('zoneBox').textContent = `${z} · 가상(키 ${this.S.batterHeight})`;
+    } else {
+      const src = this.S.batterSource === 'auto' ? '자동' : '직접';
+      $('zoneBox').textContent = `${z}${this.S.batterHeight ? ` · 키 ${this.S.batterHeight}(${src})` : ''}`;
+    }
+    $('virtualHeightVal').textContent = this.S.virtualHeight ?? 180;
     $('zoneTopVal').textContent = this.S.zone.top;
     $('zoneBottomVal').textContent = this.S.zone.bottom;
   }
@@ -519,12 +550,30 @@ export class LiveScreen {
       o.lineWidth = 2 * px;
       line(cal.L, cal.R);
       const zc = zoneCornersImage(cal, this.S.zone, ZONE_HALF_CM);
-      o.strokeStyle = 'rgba(80, 200, 255, 0.95)';
+      const virtual = this.S.batterSource === 'virtual';
+      o.strokeStyle = virtual ? 'rgba(180, 230, 255, 0.95)' : 'rgba(80, 200, 255, 0.95)';
       o.lineWidth = 2 * px;
+      if (virtual) o.setLineDash([8 * px, 6 * px]);
       o.beginPath();
       zc.forEach((p, i) => (i ? o.lineTo(p.x, p.y) : o.moveTo(p.x, p.y)));
       o.closePath();
       o.stroke();
+      o.setLineDash([]);
+      if (virtual) {
+        // 가상 존 표시 (존 위쪽 가운데)
+        const top = planeToImage(cal, 0, this.S.zone.top);
+        o.font = `bold ${13 * px}px sans-serif`;
+        o.textAlign = 'center';
+        o.textBaseline = 'bottom';
+        o.lineWidth = 3 * px;
+        o.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+        const label = `가상 존 (타자 없음 · 키 ${this.S.batterHeight})`;
+        o.strokeText(label, top.x, top.y - 4 * px);
+        o.fillStyle = 'rgba(180, 230, 255, 0.95)';
+        o.fillText(label, top.x, top.y - 4 * px);
+        o.textAlign = 'start';
+        o.textBaseline = 'alphabetic';
+      }
       o.strokeStyle = 'rgba(80, 200, 255, 0.3)';
       o.lineWidth = px;
       for (const k of [1, 2]) {
@@ -886,6 +935,17 @@ export class LiveScreen {
       });
       presets.append(b);
     }
+    $('btnVirtualZone').addEventListener('click', () => {
+      this.batterTrk.reset();
+      this._setVirtual();
+    });
+    document.querySelectorAll('[data-vh]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.S.virtualHeight = Math.min(210, Math.max(130, (this.S.virtualHeight ?? 180) + +b.dataset.vh));
+        if (this.S.batterSource === 'virtual') this._setVirtual({ quiet: true });
+        else this._changed({ rebuild: false });
+      }),
+    );
     document.querySelectorAll('[data-zone]').forEach((b) =>
       b.addEventListener('click', () => {
         const k = b.dataset.zone;

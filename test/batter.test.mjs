@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { measureBatter, pickBatter, BatterTracker, SEG_RATIO, BATTER_DEPTH_M } from '../js/app/batter.js';
-import { zoneFromHeight } from '../js/app/settings.js';
+import { zoneFromHeight, DEFAULTS } from '../js/app/settings.js';
 
 const Dp = 22;
 
@@ -70,12 +70,26 @@ test('타자 바뀜: 키가 안정되면 새 타자로 알리고, 잠깐 비켰�
   // 타자가 2초 정도 타석을 벗어났다가 돌아옴 (사라진 시간 < 2.5초 → 같은 사람이 계속 있는 것)
   assert.deepEqual(feed(null, 3), []);
   assert.deepEqual(feed(181, 6), []);
-  // 오래 비었다가 같은 키의 사람이 다시 섬 (25초 이내) → 같은 타자
-  feed(null, 8);
+  // 4초쯤 못 찾아도(가려짐 등) 키가 정해진 타자는 그대로
+  assert.deepEqual(feed(null, 8), []);
+  assert.deepEqual(feed(181, 2), []);
+  // 6초 넘게 비면 타자가 떠난 것 → 가상 존으로
+  assert.deepEqual(feed(null, 14), [{ type: 'gone' }]);
+  assert.deepEqual(feed(null, 10), []);
+  // 같은 키의 사람이 다시 섬 (25초 이내) → 같은 타자
   assert.deepEqual(feed(181, 8), [{ type: 'update', height: 181 }]);
   // 비었다가 다른 키의 사람 → 새 타자
-  feed(null, 8);
+  assert.deepEqual(feed(null, 14), [{ type: 'gone' }]);
   assert.deepEqual(feed(168, 8), [{ type: 'new', height: 168 }]);
+  // 키가 정해지기 전에 사라지면 떠났다고 알리지 않는다
+  const t2 = new BatterTracker();
+  t2.add(0, { height: 170 });
+  t2.add(0.5, { height: 170 });
+  assert.equal(t2.add(10, null), null);
+});
+
+test('가상 존: 타자가 없을 때 기준 키로 정규 비율 존', () => {
+  assert.deepEqual(zoneFromHeight(DEFAULTS.virtualHeight), { bottom: 50, top: 101 });
 });
 
 test('존 높이: 키 기준 (KBO ABS 하단 27.64%, 상단 56.35%)', () => {

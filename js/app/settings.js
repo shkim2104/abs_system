@@ -10,8 +10,9 @@ export const DEFAULTS = {
   moundDistM: 18.44, // 투수판 ~ 홈플레이트 (구속 계산용). 리틀야구 14.02
   zone: { bottom: 48, top: 99 }, // 키 175cm 기준
   batterHeight: 175,
-  batterSource: 'manual', // auto | manual
+  batterSource: 'manual', // auto | manual | virtual
   autoBatter: true, // 카메라로 타자를 찾아 키를 자동으로 잰다 (js/app/batter.js)
+  virtualHeight: 180, // 타자가 없을 때(연습) 쓰는 가상 존의 기준 키
   threshold: 24,
   roiScale: 1,
   ai: true, // 학습한 공 판별 모델(model/ball-classifier.json)이 있으면 사용

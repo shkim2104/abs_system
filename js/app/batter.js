@@ -87,12 +87,15 @@ export function pickBatter(people, o) {
 }
 
 /**
- * 잰 값을 모아 타자 키를 정하고, 새 타자가 들어온 것을 알아챈다.
- * add() 반환: {type:'new'|'update', height} 또는 null
+ * 잰 값을 모아 타자 키를 정하고, 새 타자가 들어온 것과 타자가 타석을 떠난 것을 알아챈다.
+ * add() 반환: {type:'new'|'update', height} 또는 {type:'gone'} 또는 null
+ *  - 키가 정해지기 전에는 absentSec 동안 안 보이면 잰 값을 버린다.
+ *  - 키가 정해진 타자는 absentSettledSec 동안 안 보여야 떠난 것으로 본다
+ *    (투구 사이 잠깐 비키거나 포수·심판에 가려 몇 번 못 찾는 것은 그대로 둔다).
  */
 export class BatterTracker {
-  constructor({ absentSec = 2.5, minSamples = 5, maxSpread = 6, sameTol = 4, sameWithinSec = 25 } = {}) {
-    Object.assign(this, { absentSec, minSamples, maxSpread, sameTol, sameWithinSec });
+  constructor({ absentSec = 2.5, absentSettledSec = 6, minSamples = 5, maxSpread = 6, sameTol = 4, sameWithinSec = 25 } = {}) {
+    Object.assign(this, { absentSec, absentSettledSec, minSamples, maxSpread, sameTol, sameWithinSec });
     this.reset();
   }
 
@@ -107,12 +110,15 @@ export class BatterTracker {
   /** @param {number} t 초  @param {null|{height:number}} m */
   add(t, m) {
     if (!m) {
-      if (this.samples.length && t - this.lastSeen > this.absentSec) {
+      const limit = this.emitted ? this.absentSettledSec : this.absentSec;
+      if (this.samples.length && t - this.lastSeen > limit) {
         // 타석이 비었다
+        const wasSettled = this.emitted;
         if (this.current) this.lastBatter = { height: this.current.height, leftAt: this.lastSeen };
         this.samples = [];
         this.current = null;
         this.emitted = false;
+        if (wasSettled) return { type: 'gone' };
       }
       return null;
     }

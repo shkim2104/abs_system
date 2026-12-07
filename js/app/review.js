@@ -140,7 +140,7 @@ export class ReviewScreen {
     const info = [
       `#${p.seq} 시스템 판정: ${p.call === 'strike' ? '스트라이크' : '볼'}${p.boundary ? ' (경계)' : ''}`,
       `통과 위치 좌우 ${p.X?.toFixed(1)}cm · 높이 ${p.Y?.toFixed(1)}cm · 존 여유 ${p.marginCm?.toFixed(1)}cm`,
-      `존 ${p.zone.bottom}~${p.zone.top}cm${p.speedKmh ? ` · 약 ${Math.round(p.speedKmh)}km/h` : ''}${vt != null ? ` · 전체 영상 ${fmtSec(vt)}` : ''}`,
+      `존 ${p.zone.bottom}~${p.zone.top}cm${p.batter?.source === 'virtual' ? ' (가상 존, 타자 없음)' : p.batter ? ` (키 ${p.batter.height})` : ''}${p.speedKmh ? ` · 약 ${Math.round(p.speedKmh)}km/h` : ''}${vt != null ? ` · 전체 영상 ${fmtSec(vt)}` : ''}`,
     ];
     if (p.simTruth) info.push(`시뮬레이션 정답: ${p.simTruth.call === 'strike' ? '스트라이크' : '볼'}`);
     $('pitchInfo').innerHTML = info.join('<br>');

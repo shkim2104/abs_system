@@ -14,6 +14,8 @@
 //
 // --sim N : 시뮬레이션 투구 N개를 섞는다 (기본 60, 0이면 끔). 실제 데이터가 적을 때 공 모양을 넓게 익히게 한다.
 // --no-ignored : ignored/ 조각을 쓰지 않는다.
+// --threshold T : 공으로 볼 점수 문턱값 (기본 0.5). auto = 검증 데이터에서 공 놓침 2% 이하가 되도록 자동.
+//   영상 15개로 하나씩 빼고 시험했을 때 0.5가 auto보다 공은 약간 덜 남기지만(110 vs 114/119) 잡음 통과가 1/5 (0.6% vs 3.1%).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -121,7 +123,7 @@ function metrics(scores, labels, thr) {
  * @param ds makeDataset 결과
  * @returns {{net: BallNet, stats: any}}
  */
-export function train(ds, { epochs = 12, seed = 1, lr = 2e-3, batch = 32, log = console.log } = {}) {
+export function train(ds, { epochs = 12, seed = 1, lr = 2e-3, batch = 32, log = console.log, threshold: fixedThr = null } = {}) {
   const rng = mulberry32(seed);
   const N = ds.y.length;
   if (!N) throw new Error('학습할 조각이 없습니다. 내보낸 ZIP에 train/ 폴더가 있는지 확인하세요.');
@@ -182,7 +184,7 @@ export function train(ds, { epochs = 12, seed = 1, lr = 2e-3, batch = 32, log = 
   }
 
   const vs = valIdx.length ? evaluateSet(net, ds, valIdx, input) : new Float32Array(0);
-  const threshold = pickThreshold(vs, valY);
+  const threshold = fixedThr ?? pickThreshold(vs, valY);
   const m = metrics(vs, valY, threshold);
   net.threshold = threshold;
   const stats = {
@@ -190,7 +192,7 @@ export function train(ds, { epochs = 12, seed = 1, lr = 2e-3, batch = 32, log = 
     valAcc: m.acc, valMissRate: m.missRate, valKeepNoise: m.keepNoise, threshold, pitches: groups,
   };
   net.meta = { trainedAt: new Date().toISOString(), stats };
-  log(`문턱값 ${threshold.toFixed(3)} (공을 놓치지 않는 쪽으로) → 검증: 정확도 ${(m.acc * 100).toFixed(1)}%, 공 놓침 ${(m.missRate * 100).toFixed(1)}%, 잡음 통과 ${(m.keepNoise * 100).toFixed(1)}%`);
+  log(`문턱값 ${threshold.toFixed(3)} (${fixedThr == null ? "자동: 공을 놓치지 않는 쪽으로" : "고정"}) → 검증: 정확도 ${(m.acc * 100).toFixed(1)}%, 공 놓침 ${(m.missRate * 100).toFixed(1)}%, 잡음 통과 ${(m.keepNoise * 100).toFixed(1)}%`);
   return { net, stats };
 }
 
@@ -202,7 +204,7 @@ function listZips(p) {
 
 if (process.argv[1]?.endsWith('train-ball.mjs')) {
   const args = process.argv.slice(2);
-  const opt = { epochs: 8, out: 'model/ball-classifier.json', seed: 1, sim: 60, ignored: true };
+  const opt = { epochs: 8, out: 'model/ball-classifier.json', seed: 1, sim: 60, ignored: true, threshold: 0.5 };
   const inputs = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -210,11 +212,12 @@ if (process.argv[1]?.endsWith('train-ball.mjs')) {
     else if (a === '--out') opt.out = args[++i];
     else if (a === '--seed') opt.seed = +args[++i];
     else if (a === '--sim') opt.sim = +args[++i];
+    else if (a === '--threshold') { const v = args[++i]; opt.threshold = v === 'auto' ? null : +v; }
     else if (a === '--no-ignored') opt.ignored = false;
     else inputs.push(a);
   }
   if (!inputs.length) {
-    console.log('사용법: npm run train -- <내보낸 ZIP 또는 폴더>... [--epochs 8] [--sim 60] [--no-ignored] [--out model/ball-classifier.json]');
+    console.log('사용법: npm run train -- <내보낸 ZIP 또는 폴더>... [--epochs 8] [--sim 60] [--threshold 0.5|auto] [--no-ignored] [--out model/ball-classifier.json]');
     process.exit(1);
   }
   const files = inputs.flatMap(listZips);

@@ -1,7 +1,7 @@
-// IndexedDB 저장소: 세션, 투구 기록, 투구 클립, 놓친 투구 표시, 전체 영상 조각, 기타 값(음성 파일 등)
+// IndexedDB 저장소: 세션, 투구 기록, 투구 클립, 놓친 투구 표시, 무시한 움직임(학습용), 전체 영상 조각, 기타 값(음성 파일 등)
 
 const DB_NAME = 'abs-system';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 let dbPromise = null;
 
 export function openDb() {
@@ -10,12 +10,15 @@ export function openDb() {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      db.createObjectStore('sessions', { keyPath: 'id' });
-      db.createObjectStore('pitches', { keyPath: 'id' }).createIndex('sessionId', 'sessionId');
-      db.createObjectStore('clips', { keyPath: 'pitchId' }).createIndex('sessionId', 'sessionId');
-      db.createObjectStore('markers', { keyPath: 'id' }).createIndex('sessionId', 'sessionId');
-      db.createObjectStore('video', { keyPath: ['sessionId', 'seq'] }).createIndex('sessionId', 'sessionId');
-      db.createObjectStore('kv', { keyPath: 'key' });
+      const has = (n) => db.objectStoreNames.contains(n);
+      if (!has('sessions')) db.createObjectStore('sessions', { keyPath: 'id' });
+      if (!has('pitches')) db.createObjectStore('pitches', { keyPath: 'id' }).createIndex('sessionId', 'sessionId');
+      if (!has('clips')) db.createObjectStore('clips', { keyPath: 'pitchId' }).createIndex('sessionId', 'sessionId');
+      if (!has('markers')) db.createObjectStore('markers', { keyPath: 'id' }).createIndex('sessionId', 'sessionId');
+      if (!has('video')) db.createObjectStore('video', { keyPath: ['sessionId', 'seq'] }).createIndex('sessionId', 'sessionId');
+      if (!has('kv')) db.createObjectStore('kv', { keyPath: 'key' });
+      // v2: 투구가 아니라고 무시한 움직임의 AI 학습 조각 (흰 옷·장갑 같은 헷갈리는 잡음)
+      if (!has('ignored')) db.createObjectStore('ignored', { keyPath: 'id' }).createIndex('sessionId', 'sessionId');
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -60,7 +63,7 @@ export async function countBySession(name, sessionId) {
 /** 세션과 딸린 데이터를 모두 지운다 */
 export async function deleteSession(sessionId) {
   const db = await openDb();
-  const names = ['pitches', 'clips', 'markers', 'video'];
+  const names = ['pitches', 'clips', 'markers', 'video', 'ignored'];
   await new Promise((resolve, reject) => {
     const tx = db.transaction([...names, 'sessions'], 'readwrite');
     tx.objectStore('sessions').delete(sessionId);

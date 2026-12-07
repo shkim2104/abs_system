@@ -44,6 +44,7 @@ export class SessionRecorder {
     this.id = newId();
     this.seq = 0;
     this.markerSeq = 0;
+    this.ignoredSeq = 0;
     this.videoSeq = 0;
     this.recorder = null;
     this.videoBytes = 0;
@@ -65,6 +66,7 @@ export class SessionRecorder {
       calibrations: [], // {perfMs, cal}
       pitchCount: 0,
       markerCount: 0,
+      ignoredCount: 0, // 무시한 움직임 (AI 학습용 잡음)
       video: null, // {mimeType, startPerfMs, chunks, bytes}
       note: '',
     };
@@ -138,6 +140,36 @@ export class SessionRecorder {
     rec.note = (rec.note ? rec.note + ' ' : '') + '[현장에서 취소]';
     this._enqueue(() => put('pitches', rec));
     return rec;
+  }
+
+  /**
+   * 투구가 아니라고 무시한 움직임(흰 옷·장갑 등)의 AI 학습 조각을 저장한다.
+   * 궤적 위의 점은 "공처럼 보였지만 공이 아닌 것" = 가장 헷갈리는 잡음이라 학습에 특히 쓸모 있다.
+   * PC 학습 때 근처(±1.5초)에 판정된 투구나 "놓친 투구" 표시가 있으면 진짜 투구였을 수 있어 뺀다.
+   */
+  saveIgnored(rej, { frameTime, perfMs, patches }) {
+    if (!patches?.items?.length) return null;
+    const seq = ++this.ignoredSeq;
+    this.session.ignoredCount = seq;
+    const r2 = (v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : v ?? null);
+    const rec = {
+      id: `${this.id}-i${String(seq).padStart(4, '0')}`,
+      sessionId: this.id,
+      seq,
+      frameTime,
+      perfMs,
+      wallTime: new Date().toISOString(),
+      reason: rej.reason,
+      shrink: r2(rej.shrink),
+      straight: r2(rej.straight),
+      vDepth: r2(rej.vDepth),
+      track: (rej.track ?? []).map((p) => ({ t: p.t, x: r2(p.x), y: r2(p.y), d: r2(p.d) })),
+      patches,
+    };
+    return this._enqueue(async () => {
+      await put('ignored', rec);
+      await this._saveSession();
+    });
   }
 
   markMissed({ frameTime, perfMs }) {

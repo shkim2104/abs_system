@@ -60,7 +60,7 @@ export class ReviewScreen {
       const video = s.video?.chunks ? ` · 영상 ${(s.video.bytes / 1e6).toFixed(0)}MB` : '';
       card.innerHTML = `
         <div class="title">${fmtDate(s.startedAt)} · ${KIND[s.kind] ?? s.kind}</div>
-        <div class="muted small">투구 ${pitches.length} · 정답 입력 ${labeled}/${pitches.length}${acc} · 놓친 투구 표시 ${s.markerCount ?? 0}${video}</div>`;
+        <div class="muted small">투구 ${pitches.length} · 정답 입력 ${labeled}/${pitches.length}${acc} · 놓친 투구 표시 ${s.markerCount ?? 0}${s.ignoredCount ? ` · 무시한 움직임 ${s.ignoredCount}(학습용)` : ''}${video}</div>`;
       const open = document.createElement('button');
       open.textContent = '열기';
       open.className = 'primary';

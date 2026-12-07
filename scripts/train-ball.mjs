@@ -1,6 +1,6 @@
 // 공 후보 판별 AI 학습 (PC에서 실행, 외부 패키지 없음)
 //
-//   npm run train -- <내보낸 ZIP 또는 폴더>... [--epochs 12] [--out model/ball-classifier.json] [--seed 1]
+//   npm run train -- <내보낸 ZIP 또는 폴더>... [--epochs 8] [--out model/ball-classifier.json] [--seed 1]
 //
 // 폰에서 내보낸 경기 ZIP의 train/ 조각을 모아 학습하고, 결과 모델을 model/ball-classifier.json 에 쓴다.
 // 이 파일을 함께 배포(git push)하면 앱이 자동으로 AI 판별을 사용한다.
@@ -9,6 +9,11 @@
 //   - 검토 화면 라벨이 "투구 아님"  → 그 투구의 조각은 전부 잡음(0)
 //   - 라벨이 "모름"                 → 그 투구는 학습에서 뺀다
 //   - 그 외(스트라이크/볼/미입력)    → 궤적 위의 점은 공(1), 나머지 후보는 잡음(0)
+//   - ignored/ (앱이 투구가 아니라고 무시한 움직임) → 전부 잡음(0).
+//     단, 근처(±1.5초)에 판정된 투구나 "놓친 투구" 표시가 있으면 진짜 투구였을 수 있어 뺀다.
+//
+// --sim N : 시뮬레이션 투구 N개를 섞는다 (기본 60, 0이면 끔). 실제 데이터가 적을 때 공 모양을 넓게 익히게 한다.
+// --no-ignored : ignored/ 조각을 쓰지 않는다.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,9 +21,10 @@ import { readZip } from '../js/core/zip.js';
 import { PATCH_BYTES, patchToInput } from '../js/core/patches.js';
 import { BallNet, Adam, newCache, zeroGrads, backward, backwardBuffers } from '../js/core/ball-net.js';
 import { mulberry32 } from '../js/core/sim.js';
+import { simPatchSets } from './sim-dataset.mjs';
 
 /** ZIP 하나 → 투구별 조각 묶음 */
-export function loadPatchSets(file) {
+export function loadPatchSets(file, { ignored = true, nearSec = 1.5 } = {}) {
   const entries = readZip(new Uint8Array(fs.readFileSync(file)));
   const byName = new Map(entries.map((e) => [e.name, e.data]));
   const json = (n) => JSON.parse(new TextDecoder().decode(byName.get(n)));
@@ -36,6 +42,19 @@ export function loadPatchSets(file) {
     }
     sets.push({ source: path.basename(file), seq: meta.seq, label: labelBySeq.get(meta.seq) ?? null, items: meta.items, data });
   }
+  if (!ignored) return sets;
+  // 무시한 움직임: 판정된 투구·"놓친 투구" 표시 근처는 진짜 투구였을 수 있어 뺀다
+  const markers = byName.has('markers.json') ? json('markers.json') : [];
+  const busy = [...pitches, ...markers].map((p) => p.frameTime).filter(Number.isFinite);
+  for (const e of entries) {
+    const m = /^ignored\/(\d+)\.json$/.exec(e.name);
+    if (!m) continue;
+    const meta = json(e.name);
+    const data = byName.get(`ignored/${m[1]}.bin`);
+    if (!data || data.length !== meta.items.length * PATCH_BYTES) continue;
+    if (busy.some((t) => Math.abs(t - meta.frameTime) <= nearSec)) continue;
+    sets.push({ source: path.basename(file), seq: `i${meta.seq}`, label: 'ignored', reason: meta.reason, items: meta.items, data });
+  }
   return sets;
 }
 
@@ -51,7 +70,7 @@ export function makeDataset(sets) {
   keep.forEach((s, gi) => {
     bytes.set(s.data, k * PATCH_BYTES);
     for (const it of s.items) {
-      y[k] = s.label === 'not_pitch' ? 0 : it.ball ? 1 : 0;
+      y[k] = s.label === 'not_pitch' || s.label === 'ignored' ? 0 : it.ball ? 1 : 0;
       group[k] = gi;
       k++;
     }
@@ -183,28 +202,38 @@ function listZips(p) {
 
 if (process.argv[1]?.endsWith('train-ball.mjs')) {
   const args = process.argv.slice(2);
-  const opt = { epochs: 12, out: 'model/ball-classifier.json', seed: 1 };
+  const opt = { epochs: 8, out: 'model/ball-classifier.json', seed: 1, sim: 60, ignored: true };
   const inputs = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--epochs') opt.epochs = +args[++i];
     else if (a === '--out') opt.out = args[++i];
     else if (a === '--seed') opt.seed = +args[++i];
+    else if (a === '--sim') opt.sim = +args[++i];
+    else if (a === '--no-ignored') opt.ignored = false;
     else inputs.push(a);
   }
   if (!inputs.length) {
-    console.log('사용법: npm run train -- <내보낸 ZIP 또는 폴더>... [--epochs 12] [--out model/ball-classifier.json]');
+    console.log('사용법: npm run train -- <내보낸 ZIP 또는 폴더>... [--epochs 8] [--sim 60] [--no-ignored] [--out model/ball-classifier.json]');
     process.exit(1);
   }
-  const sets = inputs.flatMap(listZips).flatMap((f) => {
-    const s = loadPatchSets(f);
-    console.log(`${path.basename(f)}: 투구 ${s.length}개 조각 ${s.reduce((a, x) => a + x.items.length, 0)}`);
+  const files = inputs.flatMap(listZips);
+  const sets = files.flatMap((f) => {
+    const s = loadPatchSets(f, { ignored: opt.ignored });
+    const ig = s.filter((x) => x.label === 'ignored');
+    const count = (a) => a.reduce((n, x) => n + x.items.length, 0);
+    console.log(`${path.basename(f)}: 투구 ${s.length - ig.length}개 조각 ${count(s) - count(ig)}` + (ig.length ? ` · 무시한 움직임 ${ig.length}개 조각 ${count(ig)}` : ''));
     return s;
   });
+  if (opt.sim > 0) {
+    const sim = simPatchSets({ pitches: opt.sim, seed: 77 }).map((x, i) => ({ ...x, seq: `s${i}`, label: null, source: 'sim' }));
+    console.log(`시뮬레이션: 투구 ${sim.length}개 조각 ${sim.reduce((n, x) => n + x.items.length, 0)}`);
+    sets.push(...sim);
+  }
   const ds = makeDataset(sets);
   const t0 = Date.now();
   const { net } = train(ds, opt);
   fs.mkdirSync(path.dirname(path.resolve(opt.out)), { recursive: true });
-  fs.writeFileSync(opt.out, JSON.stringify({ ...net.toJSON(), meta: { ...net.meta, threshold: net.threshold, sources: inputs.map((f) => path.basename(f)) } }));
+  fs.writeFileSync(opt.out, JSON.stringify({ ...net.toJSON(), meta: { ...net.meta, threshold: net.threshold, sources: files.map((f) => path.basename(f)), sim: opt.sim } }));
   console.log(`저장: ${opt.out} (${((Date.now() - t0) / 1000).toFixed(0)}초). 앱에 쓰려면 이 파일을 함께 배포(git push)하세요.`);
 }

@@ -115,9 +115,9 @@ export function buildPatches(frames, candsAt, isBall, o) {
  * 앱에서 투구가 잡혔을 때: 링버퍼 프레임 + 후보 기록 + 궤적 → 조각.
  * 궤적 위의 점 = 공(1), 나머지 후보 = 잡음(0).
  * @param {{frames:{t:number,data:Uint8Array}[], candLog:{t:number,cands:any[]}[], track:{t:number,x:number,y:number}[],
- *          roi:{x:number,y:number,w:number,h:number}}} a  후보·궤적은 원본 영상 좌표
+ *          roi:{x:number,y:number,w:number,h:number}, maxNeg?:number}} a  후보·궤적은 원본 영상 좌표 (maxNeg: 프레임당 잡음 수)
  */
-export function patchesForPitch({ frames, candLog, track, roi }) {
+export function patchesForPitch({ frames, candLog, track, roi, maxNeg }) {
   if (!track?.length || !frames?.length) return null;
   const candsAt = new Map(candLog.map((e) => [e.t, e.cands.map((c) => ({ ...c, x: c.x - roi.x, y: c.y - roi.y }))]));
   const onTrack = new Map(track.map((q) => [q.t, q]));
@@ -126,7 +126,7 @@ export function patchesForPitch({ frames, candLog, track, roi }) {
     return !!q && Math.abs(c.x + roi.x - q.x) < 0.5 && Math.abs(c.y + roi.y - q.y) < 0.5;
   };
   const out = buildPatches(frames, candsAt, isBall, {
-    w: roi.w, h: roi.h, ox: roi.x, oy: roi.y,
+    w: roi.w, h: roi.h, ox: roi.x, oy: roi.y, maxNeg,
     t0: track[0].t - 0.12, t1: track[track.length - 1].t + 0.1,
   });
   return out.items.length ? out : null;

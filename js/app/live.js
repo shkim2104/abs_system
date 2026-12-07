@@ -10,6 +10,9 @@ import { CameraSource, FileSource, SimSource, listCameras } from './sources.js';
 import { SessionRecorder } from './session-recorder.js';
 import { zoneFromHeight } from './settings.js';
 import { patchesForPitch } from '../core/patches.js';
+
+/** 무시한 움직임 중 학습용 잡음으로 저장할 이유 (멀어지지 않음 · 경로가 꺾임 · 존에서 너무 멂) */
+const IGNORED_SAVE_REASONS = new Set(['depth', 'path', 'place']);
 import { loadBallModel } from './ball-model.js';
 import { REJECT_TEXT } from '../core/judge.js';
 
@@ -166,7 +169,7 @@ export class LiveScreen {
         this.candidates = res.candidates;
         this.tracks = res.tracks;
         if (res.pitch) this._onPitch(res.pitch, t);
-        else if (res.rejected) this.lastReject = { text: REJECT_TEXT[res.rejected.reason] ?? res.rejected.reason, at: performance.now() };
+        else if (res.rejected) this._onRejected(res.rejected, t);
       }
     }
     this.lastT = t;
@@ -222,6 +225,20 @@ export class LiveScreen {
     const patches = this.S.collectPatches ? this._cutPatches(p) : null;
     const perfMs = performance.now() - Math.max(0, t - p.tFront) * 1000;
     this.session.savePitch(p, { zone: { ...this.S.zone }, cal, frameTime: p.tFront, perfMs, clip, truth, patches });
+  }
+
+  /** 투구가 아니라고 무시한 움직임: 상태줄에 이유를 보여 주고, AI 학습용 잡음 조각으로 저장한다. */
+  _onRejected(r, t) {
+    this.lastReject = { text: REJECT_TEXT[r.reason] ?? r.reason, at: performance.now() };
+    // "포수까지 오지 않음"은 진짜 투구의 일부만 잡힌 것일 수 있어 저장하지 않는다
+    if (!this.session || !this.S.collectPatches || !IGNORED_SAVE_REASONS.has(r.reason)) return;
+    // 같은 물체가 계속 움직이면 비슷한 것이 쏟아지므로 1초에 한 번, 경기당 최대 300개
+    if (t - (this._lastIgnoredT ?? -1e9) < 1 || (this.session.ignoredSeq ?? 0) >= 300) return;
+    this._lastIgnoredT = t;
+    const patches = this.clipBuf
+      ? patchesForPitch({ frames: this.clipBuf.frames, candLog: this.candLog, track: r.track, roi: this.pipeline.roi, maxNeg: 2 })
+      : null;
+    this.session.saveIgnored(r, { frameTime: t, perfMs: performance.now(), patches });
   }
 
   _logCandidates(t, cands) {

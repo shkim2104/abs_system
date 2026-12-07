@@ -118,6 +118,34 @@ test('AI 학습 데이터: 내보낸 ZIP을 읽고 "투구 아님" 라벨은 전
   assert.equal(ds.y.reduce((s, v) => s + v, 0), 4); // 2번 투구의 공 3개는 잡음으로
 });
 
+test('AI 학습 데이터: 무시한 움직임은 전부 잡음, 단 판정된 투구·놓친 투구 표시 근처는 뺀다', () => {
+  const mk = (n) => ({
+    items: Array.from({ length: n }, (_, i) => ({ t: i / 60, x: 10, y: 10, d: 5, ball: i < 2 ? 1 : 0 })),
+    data: new Uint8Array(n * PATCH_BYTES).fill(90),
+  });
+  const files = [
+    { name: 'pitches.json', data: JSON.stringify([{ seq: 1, label: null, frameTime: 10 }]) },
+    { name: 'markers.json', data: JSON.stringify([{ seq: 1, frameTime: 30 }]) },
+  ];
+  const add = (dir, seq, set, extra = {}) => {
+    const nm = String(seq).padStart(4, '0');
+    files.push({ name: `${dir}/${nm}.json`, data: JSON.stringify({ seq, patch: PATCH, channels: 2, items: set.items, ...extra }) });
+    files.push({ name: `${dir}/${nm}.bin`, data: set.data });
+  };
+  add('train', 1, mk(4)); // 공 2
+  add('ignored', 1, mk(5), { frameTime: 20, reason: 'depth' }); // 사용 → 전부 잡음
+  add('ignored', 2, mk(3), { frameTime: 10.8, reason: 'path' }); // 판정된 투구 근처 → 뺌
+  add('ignored', 3, mk(3), { frameTime: 29, reason: 'place' }); // 놓친 투구 표시 근처 → 뺌
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'abs-ai-')), 'export.zip');
+  fs.writeFileSync(file, Buffer.concat(buildZip(files)));
+  const sets = loadPatchSets(file);
+  assert.deepEqual(sets.map((s) => s.label), [null, 'ignored']);
+  const ds = makeDataset(sets);
+  assert.equal(ds.y.length, 9);
+  assert.equal(ds.y.reduce((s, v) => s + v, 0), 2); // 무시한 움직임의 궤적 점은 공이 아님
+  assert.equal(loadPatchSets(file, { ignored: false }).length, 1);
+});
+
 test('AI 학습: 시뮬레이션 데이터로 짧게 학습해도 공과 잡음을 구분한다', () => {
   const sets = simPatchSets({ pitches: 30, seed: 9 });
   const ds = makeDataset(sets);

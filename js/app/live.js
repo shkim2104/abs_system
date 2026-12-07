@@ -3,7 +3,7 @@
 import { Pipeline } from '../core/pipeline.js';
 import { rgbaToGray } from '../core/detector.js';
 import { buildCalibration, withCamera, planeToImage, zoneCornersImage } from '../core/calibration.js';
-import { PLATE_HALF_CM, BALL_RADIUS_CM } from '../core/constants.js';
+import { ZONE_HALF_CM, BALL_RADIUS_CM } from '../core/constants.js';
 import { ClipBuffer } from '../core/clip-buffer.js';
 import { ShiftMonitor, platePatch } from '../core/shift-monitor.js';
 import { CameraSource, FileSource, SimSource, listCameras } from './sources.js';
@@ -15,6 +15,7 @@ import { patchesForPitch } from '../core/patches.js';
 const IGNORED_SAVE_REASONS = new Set(['depth', 'path', 'place']);
 import { loadBallModel } from './ball-model.js';
 import { REJECT_TEXT } from '../core/judge.js';
+import { BatterMeter, BatterTracker, pickBatter } from './batter.js';
 
 const $ = (id) => document.getElementById(id);
 export const CALL_COLOR = { strike: '#ffd400', ball: '#2ecc71' };
@@ -64,6 +65,12 @@ export class LiveScreen {
     this.tracks = [];
     this.lastPitch = null;
     this.lastT = -Infinity;
+    // 타자 키 자동 인식
+    this.batterMeter = null;
+    this.batterTrk = new BatterTracker();
+    this.batterView = null;
+    this._batterNextT = -Infinity;
+    this._batterBusySince = null;
     this.calibMode = 'idle';
     this.calibFirst = null;
     this.zoom = { scale: 1, tx: 0, ty: 0 };
@@ -157,6 +164,8 @@ export class LiveScreen {
     if (pipe) {
       if (t < this.lastT) {
         pipe.reset();
+        this.batterTrk.reset();
+        this._batterNextT = -Infinity;
         this.clipBuf?.clear();
         this.candLog = [];
       }
@@ -183,6 +192,7 @@ export class LiveScreen {
         this.tracks = res.tracks;
         if (res.pitch) this._onPitch(res.pitch, t);
         else if (res.rejected) this._onRejected(res.rejected, t);
+        this._measureBatter(drawable, t);
       }
     }
     this.lastT = t;
@@ -191,6 +201,79 @@ export class LiveScreen {
 
   _isSim() {
     return this.kind === 'sim';
+  }
+
+  // ---------- 타자 키 자동 인식 ----------
+  /** 투구 사이에 타석의 사람을 찾아 키를 잰다. 키가 정해지기 전에는 0.5초, 정해진 뒤에는 2초마다. */
+  _measureBatter(drawable, t) {
+    if (!this.S.autoBatter || this._isSim()) return;
+    const cal = this._activeCal();
+    if (!cal) return;
+    if (!this.batterMeter) {
+      this.batterMeter = new BatterMeter();
+      this._setBatterStatus('자세 인식 모델 불러오는 중…');
+      this.batterMeter.load().then(
+        () => this._setBatterStatus('타석에 선 타자를 찾는 중'),
+        (e) => {
+          console.warn(e);
+          this._setBatterStatus('자세 인식을 쓸 수 없습니다 (키를 직접 고르세요)');
+          this.toast('타자 자동 인식을 쓸 수 없습니다');
+        },
+      );
+      return;
+    }
+    if (!this.batterMeter.ready || t < this._batterNextT) return;
+    // 공이 날아오는 중일 수 있으면(빠르게 움직이는 궤적이 있으면) 미룬다. 3초 넘게 계속이면 그냥 잰다.
+    const busy = this.tracks.some((tr) => {
+      const p = tr.points;
+      return p.length >= 3 && Math.hypot(p[p.length - 1].x - p[0].x, p[p.length - 1].y - p[0].y) > 3 * p[0].d;
+    });
+    if (busy) {
+      this._batterBusySince ??= t;
+      if (t - this._batterBusySince < 3) return;
+    }
+    this._batterBusySince = null;
+    this._batterNextT = t + (this.batterTrk.settled ? 2 : 0.5);
+    let det;
+    try {
+      det = this.batterMeter.detect(drawable, cal, this.frameW, this.frameH);
+    } catch (e) {
+      console.warn(e);
+      return;
+    }
+    const m = pickBatter(det.people, { Dp: cal.camera.distanceM });
+    this.batterView = { ...det, batter: m, at: performance.now() };
+    const ev = this.batterTrk.add(t, m);
+    if (!m && !this.batterTrk.settled) this._setBatterStatus(det.people.length ? `사람 ${det.people.length}명 · 타석에는 없음` : '타석에 선 타자를 찾는 중');
+    else if (m && !ev && !this.batterTrk.settled) this._setBatterStatus(`재는 중… 약 ${Math.round(m.height)}cm`);
+    if (!ev) return;
+    // 직접 고른 키는 같은 타자 동안 그대로 두고, 새 타자가 오면 자동으로 바꾼다
+    if (ev.type === 'update' && this.S.batterSource === 'manual') return;
+    this._setBatter(ev.height, 'auto', ev.type === 'new');
+  }
+
+  /** 타자 키를 정하고 존을 바꾼다 (판정 중인 궤적은 그대로 두기 위해 판정기를 새로 만들지 않는다) */
+  _setBatter(h, source, isNew = false) {
+    this.S.batterHeight = h;
+    this.S.batterSource = source;
+    this.S.zone = zoneFromHeight(h);
+    if (this.pipeline) this.pipeline.zone = this.S.zone;
+    if (isNew) {
+      this.counts = { strike: 0, ball: 0 };
+      this._updateCounts();
+      this.toast(`새 타자: 키 약 ${h}cm → 존 ${this.S.zone.bottom}~${this.S.zone.top}cm`);
+    }
+    this._setBatterStatus(source === 'auto' ? `타자 키 ${h}cm (자동)` : `타자 키 ${h}cm (직접 고름)`);
+    this.save();
+    this.session?.noteSettings();
+    this._updateZoneUi();
+    this._queueDraw();
+  }
+
+  _setBatterStatus(text) {
+    this.batterStatus = text;
+    const el = $('batterStatus');
+    if (el) el.textContent = text;
   }
 
   _activeCal() {
@@ -238,7 +321,8 @@ export class LiveScreen {
     const clip = this._cutClip(p, cal);
     const patches = this.S.collectPatches ? this._cutPatches(p) : null;
     const perfMs = performance.now() - Math.max(0, t - p.tFront) * 1000;
-    this.session.savePitch(p, { zone: { ...this.S.zone }, cal, frameTime: p.tFront, perfMs, clip, truth, patches });
+    const batter = this.S.batterHeight ? { height: this.S.batterHeight, source: this.S.batterSource ?? 'manual' } : null;
+    this.session.savePitch(p, { zone: { ...this.S.zone }, batter, cal, frameTime: p.tFront, perfMs, clip, truth, patches });
   }
 
   /** 투구가 아니라고 무시한 움직임: 상태줄에 이유를 보여 주고, AI 학습용 잡음 조각으로 저장한다. */
@@ -275,7 +359,7 @@ export class LiveScreen {
     const { roi } = this.pipeline;
     const xs = p.track.map((q) => q.x);
     const ys = p.track.map((q) => q.y);
-    for (const c of zoneCornersImage(cal, this.S.zone, PLATE_HALF_CM)) {
+    for (const c of zoneCornersImage(cal, this.S.zone, ZONE_HALF_CM)) {
       xs.push(c.x);
       ys.push(c.y);
     }
@@ -332,7 +416,8 @@ export class LiveScreen {
   }
 
   _updateZoneUi() {
-    $('zoneBox').textContent = `존 ${this.S.zone.bottom}~${this.S.zone.top}cm`;
+    const src = this.S.batterSource === 'auto' ? '자동' : '직접';
+    $('zoneBox').textContent = `존 ${this.S.zone.bottom}~${this.S.zone.top}cm${this.S.batterHeight ? ` · 키 ${this.S.batterHeight}(${src})` : ''}`;
     $('zoneTopVal').textContent = this.S.zone.top;
     $('zoneBottomVal').textContent = this.S.zone.bottom;
   }
@@ -433,7 +518,7 @@ export class LiveScreen {
       o.strokeStyle = 'rgba(255, 255, 255, 0.9)';
       o.lineWidth = 2 * px;
       line(cal.L, cal.R);
-      const zc = zoneCornersImage(cal, this.S.zone, PLATE_HALF_CM);
+      const zc = zoneCornersImage(cal, this.S.zone, ZONE_HALF_CM);
       o.strokeStyle = 'rgba(80, 200, 255, 0.95)';
       o.lineWidth = 2 * px;
       o.beginPath();
@@ -443,10 +528,31 @@ export class LiveScreen {
       o.strokeStyle = 'rgba(80, 200, 255, 0.3)';
       o.lineWidth = px;
       for (const k of [1, 2]) {
-        const X = -PLATE_HALF_CM + (2 * PLATE_HALF_CM * k) / 3;
+        const X = -ZONE_HALF_CM + (2 * ZONE_HALF_CM * k) / 3;
         const Y = this.S.zone.bottom + ((this.S.zone.top - this.S.zone.bottom) * k) / 3;
         line(planeToImage(cal, X, this.S.zone.bottom), planeToImage(cal, X, this.S.zone.top));
-        line(planeToImage(cal, -PLATE_HALF_CM, Y), planeToImage(cal, PLATE_HALF_CM, Y));
+        line(planeToImage(cal, -ZONE_HALF_CM, Y), planeToImage(cal, ZONE_HALF_CM, Y));
+      }
+    }
+
+    // 자동 인식한 타자 (뼈대) — 확인용
+    const bv = this.batterView;
+    if (bv && this.S.autoBatter && performance.now() - bv.at < 2500) {
+      const bones = [[11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [11, 13], [13, 15], [12, 14], [14, 16], [27, 29], [28, 30]];
+      for (const J of bv.people) {
+        const isBatter = bv.batter && Math.abs(((J[27].X + J[28].X) / 2) - bv.batter.footX) < 40;
+        if (!isBatter && !this.S.debug) continue;
+        o.strokeStyle = isBatter ? 'rgba(255, 212, 0, 0.85)' : 'rgba(255, 255, 255, 0.35)';
+        o.lineWidth = (isBatter ? 2.5 : 1.5) * px;
+        for (const [a, b] of bones) if (J[a].v > 0.4 && J[b].v > 0.4) line(J[a], J[b]);
+      }
+      if (bv.batter && this.S.debug) {
+        const head = bv.people.find((J) => Math.abs(((J[27].X + J[28].X) / 2) - bv.batter.footX) < 40)?.[0];
+        if (head) {
+          o.fillStyle = '#ffd400';
+          o.font = `${14 * px}px sans-serif`;
+          o.fillText(`약 ${Math.round(bv.batter.height)}cm`, head.x + 8 * px, head.y);
+        }
       }
     }
 
@@ -644,6 +750,10 @@ export class LiveScreen {
       this._fillCalibInputs();
       this._updateCalibStatus();
     }
+    if (id === 'sheetZone') {
+      $('autoBatter').checked = !!this.S.autoBatter;
+      $('batterStatus').textContent = this.S.autoBatter ? (this.batterStatus ?? '타석에 선 타자를 찾는 중') : '자동 인식 꺼짐';
+    }
     if (id === 'sheetMore') {
       $('liveVoice').value = this.S.voiceMode;
       $('liveThreshold').value = this.S.threshold;
@@ -745,6 +855,13 @@ export class LiveScreen {
       this.S.voiceMode = e.target.value;
       this._changed({ rebuild: false });
     });
+    $('autoBatter').addEventListener('change', (e) => {
+      this.S.autoBatter = e.target.checked;
+      this.batterTrk.reset();
+      this.batterView = null;
+      $('batterStatus').textContent = this.S.autoBatter ? (this.batterStatus ?? '타석에 선 타자를 찾는 중') : '자동 인식 꺼짐';
+      this._changed({ rebuild: false });
+    });
     $('liveDebug').addEventListener('change', (e) => {
       this.S.debug = e.target.checked;
       this._changed({ rebuild: false });
@@ -765,9 +882,7 @@ export class LiveScreen {
       const b = document.createElement('button');
       b.textContent = `키 ${h}`;
       b.addEventListener('click', () => {
-        this.S.batterHeight = h;
-        this.S.zone = zoneFromHeight(h);
-        this._changed();
+        this._setBatter(h, 'manual');
       });
       presets.append(b);
     }
@@ -776,6 +891,7 @@ export class LiveScreen {
         const k = b.dataset.zone;
         this.S.zone[k] += +b.dataset.d;
         if (this.S.zone.top - this.S.zone.bottom < 20) this.S.zone[k] -= +b.dataset.d;
+        this.S.batterSource = 'manual';
         this._changed();
       }),
     );

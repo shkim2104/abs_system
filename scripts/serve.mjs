@@ -13,6 +13,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.task': 'application/octet-stream',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json',
   '.webmanifest': 'application/manifest+json',
@@ -27,7 +30,7 @@ const TYPES = {
   '.webm': 'video/webm',
 };
 // samples/ 는 개발용 시험 영상 (git에는 올리지 않음)
-const PUBLIC = ['/index.html', '/manifest.webmanifest', '/sw.js', '/css/', '/js/', '/icons/', '/voice/', '/samples/', '/dev/', '/model/'];
+const PUBLIC = ['/index.html', '/manifest.webmanifest', '/sw.js', '/css/', '/js/', '/icons/', '/voice/', '/samples/', '/dev/', '/model/', '/vendor/'];
 
 function handler(req, res) {
   let p;

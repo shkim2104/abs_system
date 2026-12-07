@@ -100,7 +100,7 @@ export class SessionRecorder {
    * @param clip {crop:{x,y,w,h}(원본 좌표), frames:[{t,w,h,data}]}
    * @param patches AI 학습용 후보 조각 {data:Uint8Array, items:[{t,x,y,d,ball}]} (patches.js)
    */
-  savePitch(result, { zone, cal, frameTime, perfMs, clip, truth, patches }) {
+  savePitch(result, { zone, batter, cal, frameTime, perfMs, clip, truth, patches }) {
     const seq = ++this.seq;
     const rec = makePitchRecord({
       id: `${this.id}-p${String(seq).padStart(4, '0')}`,
@@ -114,6 +114,7 @@ export class SessionRecorder {
     });
     rec.perfMs = perfMs;
     rec.calibration = cal;
+    if (batter) rec.batter = batter; // 그때 타자 키 {height, source: auto|manual}
     if (truth) rec.simTruth = truth; // 시뮬레이션 정답 (검증용)
     this.session.pitchCount = seq;
     this.lastRecord = rec; // 저장이 끝나기 전에도 바로 참조할 수 있게

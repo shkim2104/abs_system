@@ -1,13 +1,17 @@
 // 앱 설정 (localStorage). 보정값도 여기에 저장해 다음 경기에 다시 쓸 수 있게 한다.
 
+import { ZONE_TOP_RATIO, ZONE_BOTTOM_RATIO } from '../core/constants.js';
+
 const KEY = 'abs.settings.v1';
 
 export const DEFAULTS = {
   camera: { distanceM: 22, heightM: 1.5, offsetM: 1.0 },
   catchDepthM: 0.55,
   moundDistM: 18.44, // 투수판 ~ 홈플레이트 (구속 계산용). 리틀야구 14.02
-  zone: { bottom: 45, top: 105 },
+  zone: { bottom: 48, top: 99 }, // 키 175cm 기준
   batterHeight: 175,
+  batterSource: 'manual', // auto | manual
+  autoBatter: true, // 카메라로 타자를 찾아 키를 자동으로 잰다 (js/app/batter.js)
   threshold: 24,
   roiScale: 1,
   ai: true, // 학습한 공 판별 모델(model/ball-classifier.json)이 있으면 사용
@@ -50,7 +54,7 @@ export function saveSettings(s) {
   localStorage.setItem(KEY, JSON.stringify(s));
 }
 
-/** 서 있는 자세 기준의 대략적인 존 높이 (cm) */
+/** 타자 키로 존 높이를 정한다 (KBO ABS: 하단 키의 27.64%, 상단 56.35%, cm) */
 export function zoneFromHeight(h) {
-  return { bottom: Math.round(h * 0.26), top: Math.round(h * 0.6) };
+  return { bottom: Math.round(h * ZONE_BOTTOM_RATIO), top: Math.round(h * ZONE_TOP_RATIO) };
 }

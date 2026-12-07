@@ -35,8 +35,9 @@ test('다항식 맞춤', () => {
 test('존 여유: 공 일부만 걸쳐도 스트라이크', () => {
   const zone = { bottom: 45, top: 105 };
   assert.ok(zoneMargin(0, 70, zone) > 0);
-  assert.ok(zoneMargin(21.59 + 3.0, 70, zone) > 0); // 공 반지름 3.65 이내
-  assert.ok(zoneMargin(21.59 + 4.0, 70, zone) < 0);
+  // 존 폭 = 플레이트 + 좌우 2cm (KBO ABS), 공 반지름 3.65 이내면 걸침
+  assert.ok(zoneMargin(21.59 + 2 + 3.0, 70, zone) > 0);
+  assert.ok(zoneMargin(21.59 + 2 + 4.0, 70, zone) < 0);
   assert.ok(zoneMargin(0, 45 - 3.0, zone) > 0);
   assert.ok(zoneMargin(0, 105 + 4.0, zone) < 0);
 });

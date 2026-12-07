@@ -3,7 +3,7 @@
 import { getAll, get, bySession, put, deleteSession } from './db.js';
 import { summarizePitches, LABELS } from '../core/records.js';
 import { zoneCornersImage, planeToImage } from '../core/calibration.js';
-import { PLATE_HALF_CM, BALL_RADIUS_CM } from '../core/constants.js';
+import { ZONE_HALF_CM, BALL_RADIUS_CM } from '../core/constants.js';
 import { CALL_COLOR, drawCallMark } from './live.js';
 import { buildSessionZip, buildSessionVideo, deliver, videoTimeOf } from './exporter.js';
 
@@ -202,7 +202,7 @@ export class ReviewScreen {
     const ox = clip.crop.x;
     const oy = clip.crop.y;
     if (p.calibration) {
-      const zc = zoneCornersImage(p.calibration, p.zone, PLATE_HALF_CM);
+      const zc = zoneCornersImage(p.calibration, p.zone, ZONE_HALF_CM);
       c.strokeStyle = 'rgba(80,200,255,0.9)';
       c.lineWidth = 1.5;
       c.beginPath();

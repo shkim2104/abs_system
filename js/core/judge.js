@@ -7,7 +7,7 @@
 // 2) 통과 구간(플레이트 앞면~뒷면)의 공 위치를 궤적 곡선 맞춤으로 구하고
 // 3) 공의 일부라도 존에 걸치면 스트라이크.
 
-import { BALL_DIAMETER_CM, BALL_RADIUS_CM, PLATE_HALF_CM, PLATE_DEPTH_CM } from './constants.js';
+import { BALL_DIAMETER_CM, BALL_RADIUS_CM, ZONE_HALF_CM, PLATE_DEPTH_CM } from './constants.js';
 import { imageToPlane, planeToPhysical } from './calibration.js';
 
 const DEFAULT_SPEED_MS = 33; // 약 120km/h
@@ -159,7 +159,7 @@ export function polyval(c, x) {
 /** 공 중심이 (X,Y)일 때 존과의 여유 (cm). 양수 = 공 일부가 존에 걸침 */
 export function zoneMargin(X, Y, zone) {
   return Math.min(
-    PLATE_HALF_CM + BALL_RADIUS_CM - Math.abs(X),
+    ZONE_HALF_CM + BALL_RADIUS_CM - Math.abs(X),
     Y - (zone.bottom - BALL_RADIUS_CM),
     zone.top + BALL_RADIUS_CM - Y,
   );

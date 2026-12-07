@@ -1,7 +1,9 @@
 // 오프라인 실행용 서비스 워커: 앱 파일을 캐시해 야구장에서 인터넷 없이도 열리게 한다.
 // 앱 파일을 바꾸면 VERSION을 올린다.
 
-const VERSION = 'abs-v0.1.7';
+const VERSION = 'abs-v0.1.8';
+// 자세 인식 모델(vendor/, 약 21MB)은 앱을 고쳐도 바뀌지 않으므로 따로 두고, 한 번 받으면 다시 받지 않는다.
+const VENDOR = 'abs-vendor-mediapipe-1.3.0';
 const SHELL = [
   './',
   './index.html',
@@ -35,6 +37,7 @@ const SHELL = [
   './js/core/records.js',
   './js/core/patches.js',
   './js/core/ball-net.js',
+  './js/app/batter.js',
 ];
 
 self.addEventListener('install', (e) => {
@@ -44,7 +47,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== VENDOR).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -54,6 +57,18 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  if (new URL(req.url).pathname.includes('/vendor/')) {
+    e.respondWith(
+      caches.open(VENDOR).then(async (cache) => {
+        const hit = await cache.match(req, { ignoreSearch: true });
+        if (hit) return hit;
+        const res = await fetch(req);
+        if (res.ok && res.type === 'basic') cache.put(req, res.clone());
+        return res;
+      }),
+    );
+    return;
+  }
   e.respondWith(
     caches.open(VERSION).then(async (cache) => {
       const network = fetch(req, { cache: 'no-cache' })

@@ -98,12 +98,15 @@
     <div id="sheetZone" class="sheet" hidden>
       <div class="sheet-head"><b>스트라이크존 높이</b><button class="close" data-close>닫기</button></div>
       <div class="sheet-body">
+        <label class="check"><input id="autoBatter" type="checkbox"> 타자 키 자동 인식 (카메라로 타석의 타자를 찾아 잼)</label>
+        <p id="batterStatus" class="muted small"></p>
         <div class="row wrap" id="heightPresets"></div>
         <div class="grid2">
           <div class="stepper"><span>위 (cm)</span><button data-zone="top" data-d="-2">−</button><b id="zoneTopVal"></b><button data-zone="top" data-d="2">＋</button></div>
           <div class="stepper"><span>아래 (cm)</span><button data-zone="bottom" data-d="-2">−</button><b id="zoneBottomVal"></b><button data-zone="bottom" data-d="2">＋</button></div>
         </div>
-        <p class="muted small">키로 고르면 서 있는 자세 기준 대략값이 들어갑니다. 타자가 웅크리면 위·아래를 낮추세요.</p>
+        <p class="muted small">존 높이는 타자 키 기준입니다 (KBO ABS: 아래 키의 27.64%, 위 56.35%, 좌우는 홈플레이트 양옆 2cm씩 넓힌 47.18cm).
+          자동 인식이 켜져 있으면 새 타자가 타석에 설 때 키를 재서 존을 바꾸고 볼카운트를 0-0으로 돌립니다. 키 버튼을 누르면 그 타자 동안은 고른 값을 씁니다.</p>
       </div>
     </div>
 

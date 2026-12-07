@@ -14,7 +14,7 @@
 //
 // --sim N : 시뮬레이션 투구 N개를 섞는다 (기본 60, 0이면 끔). 실제 데이터가 적을 때 공 모양을 넓게 익히게 한다.
 // --no-ignored : ignored/ 조각을 쓰지 않는다.
-// --threshold T : 공으로 볼 점수 문턱값 (기본 0.5). auto = 검증 데이터에서 공 놓침 2% 이하가 되도록 자동.
+// --threshold T : 공으로 볼 점수 문턱값 (기본 0.3). auto = 검증 데이터에서 공 놓침 2% 이하가 되도록 자동.
 //   영상 15개로 하나씩 빼고 시험했을 때 0.5가 auto보다 공은 약간 덜 남기지만(110 vs 114/119) 잡음 통과가 1/5 (0.6% vs 3.1%).
 
 import fs from 'node:fs';
@@ -204,7 +204,7 @@ function listZips(p) {
 
 if (process.argv[1]?.endsWith('train-ball.mjs')) {
   const args = process.argv.slice(2);
-  const opt = { epochs: 8, out: 'model/ball-classifier.json', seed: 1, sim: 60, ignored: true, threshold: 0.5 };
+  const opt = { epochs: 8, out: 'model/ball-classifier.json', seed: 1, sim: 60, ignored: true, threshold: 0.3 };
   const inputs = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -217,7 +217,7 @@ if (process.argv[1]?.endsWith('train-ball.mjs')) {
     else inputs.push(a);
   }
   if (!inputs.length) {
-    console.log('사용법: npm run train -- <내보낸 ZIP 또는 폴더>... [--epochs 8] [--sim 60] [--threshold 0.5|auto] [--no-ignored] [--out model/ball-classifier.json]');
+    console.log('사용법: npm run train -- <내보낸 ZIP 또는 폴더>... [--epochs 8] [--sim 60] [--threshold 0.3|auto] [--no-ignored] [--out model/ball-classifier.json]');
     process.exit(1);
   }
   const files = inputs.flatMap(listZips);

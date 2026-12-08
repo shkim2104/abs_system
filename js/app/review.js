@@ -47,7 +47,7 @@ export class ReviewScreen {
     const sessions = (await getAll('sessions')).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
     box.innerHTML = '';
     if (!sessions.length) {
-      box.innerHTML = '<p class="muted">아직 저장된 경기가 없습니다.</p>';
+      box.innerHTML = '<p class="muted">아직 저장된 경기가 없습니다.<br>경기 시작이나 연습 모드로 판정하면 이곳에 기록이 쌓입니다.</p>';
       return;
     }
     for (const s of sessions) {

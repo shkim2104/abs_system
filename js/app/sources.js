@@ -45,7 +45,7 @@ export class CameraSource {
 
   async start(onFrame) {
     if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error('이 브라우저에서는 카메라를 쓸 수 없습니다. HTTPS 주소로 접속했는지 확인하세요.');
+      throw new Error('이 브라우저에서는 카메라를 쓸 수 없습니다. https로 시작하는 주소로 접속해야 합니다.');
     }
     const base = this.deviceId ? { deviceId: { exact: this.deviceId } } : { facingMode: { ideal: 'environment' } };
     const tries = [
@@ -178,7 +178,7 @@ export class FileSource {
     v.controls = false;
     await new Promise((res, rej) => {
       v.onloadedmetadata = res;
-      v.onerror = () => rej(new Error('영상을 열 수 없습니다. 브라우저가 지원하는 형식(mp4 등)인지 확인하세요.'));
+      v.onerror = () => rej(new Error('영상을 열 수 없습니다. mp4처럼 브라우저가 지원하는 형식이어야 합니다.'));
     });
     v.playbackRate = this.playbackRate;
     this.active = true;

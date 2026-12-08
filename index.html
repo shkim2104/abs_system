@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#0d1216">
+  <meta name="theme-color" content="#0b1015">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,20 +15,310 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+  <!-- 아이콘 -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+    <defs>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+      <symbol id="i-practice" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6.2 6.5c2.3 1.8 3.3 3.6 3.3 5.5s-1 3.7-3.3 5.5M17.8 6.5c-2.3 1.8-3.3 3.6-3.3 5.5s1 3.7 3.3 5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="1.6 2"/></symbol>
+      <symbol id="i-film" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 9.2v5.6l4.8-2.8z" fill="currentColor"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M4 7l1 1 2-2M4 12l1 1 2-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5" cy="17" r="1.2" fill="currentColor"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6v13.5" stroke="currentColor" stroke-width="1.8"/></symbol>
+      <symbol id="i-exit" viewBox="0 0 24 24"><path d="M14 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8M10 12h10M17 8.5 20.5 12 17 15.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><path d="M5 9 12 5l7 4v5H5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 14h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="5" cy="14" r="1.8" fill="currentColor"/><circle cx="19" cy="14" r="1.8" fill="currentColor"/><path d="M12 17v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+      <symbol id="i-zone" viewBox="0 0 24 24"><rect x="6" y="3.5" width="12" height="15" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 3.5v15M14 3.5v15M6 8.5h12M6 13.5h12" stroke="currentColor" stroke-width="1" opacity=".6"/><path d="M8 21h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4M6 4.5h11l-2.5 4 2.5 4H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.6" height="14" rx="1" fill="currentColor"/><rect x="13.9" y="5" width="3.6" height="14" rx="1" fill="currentColor"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5v14l11-7z" fill="currentColor"/></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 4.5 11.5 9 16M5 11.5h9.5a5 5 0 0 1 0 10H12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18.5" cy="12" r="1.8" fill="currentColor"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.2" fill="currentColor"/></symbol>
+      <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.1" fill="currentColor"/></symbol>
+      <symbol id="i-logo" viewBox="0 0 32 32"><rect x="9" y="3" width="14" height="17" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M13.7 3v17M18.3 3v17M9 8.7h14M9 14.3h14" stroke="currentColor" stroke-width="1.1" opacity=".55"/><path d="M8 24h16v3l-8 3.5L8 27z" fill="currentColor"/><circle cx="19.5" cy="10.5" r="3" fill="#ffd400"/></symbol>
+    </defs>
+  </svg>
+
   <!-- 홈 -->
   <section id="screen-home" class="screen home">
     <div class="home-inner">
-      <h1>ABS 판정기 <span class="ver">프로토타입</span></h1>
-      <p class="muted">투수 뒤 삼각대에 폰을 가로로 세우고 시작하세요.</p>
-      <div class="home-grid">
-        <button class="big primary" data-go="live" data-source="camera">경기 시작<small>카메라로 실시간 판정</small></button>
-        <button class="big" data-go="live" data-source="sim">시뮬레이션<small>가상 투구로 동작 확인</small></button>
-        <button class="big" data-go="live" data-source="file">영상 파일<small>녹화본으로 판정</small></button>
-        <button class="big" data-go="review">기록 검토<small>정답 입력 · 내보내기</small></button>
-        <button class="big" data-go="settings">설정<small>음성 · 판정 · 저장</small></button>
+      <header class="home-head">
+        <div class="brand">
+          <svg class="logo"><use href="#i-logo"/></svg>
+          <div>
+            <h1>ABS 판정기</h1>
+            <p class="tagline">폰 카메라로 스트라이크와 볼을 자동으로 판정합니다</p>
+          </div>
+        </div>
+        <button class="ghost" data-go="guide"><svg class="ico"><use href="#i-book"/></svg>사용 가이드</button>
+      </header>
+
+      <div id="firstRun" class="first-run" hidden>
+        <svg class="ico"><use href="#i-info"/></svg>
+        <div><b>처음 사용하십니까?</b> 3분이면 준비부터 판정까지 따라 할 수 있습니다.</div>
+        <button class="primary small-btn" data-go="guide">가이드 보기</button>
+        <button class="icon-btn" id="btnDismissFirst" aria-label="닫기"><svg class="ico"><use href="#i-close"/></svg></button>
       </div>
-      <p id="homeStorage" class="muted small"></p>
-      <p id="installHint" class="muted small" hidden></p>
+
+      <div class="home-main">
+        <button class="hero" data-go="live" data-source="camera">
+          <span class="hero-top">
+            <span class="hero-icon"><svg class="ico"><use href="#i-camera"/></svg></span>
+            <span class="hero-title">경기 시작<small>카메라로 실시간 판정합니다</small></span>
+            <svg class="ico hero-arrow"><use href="#i-arrow"/></svg>
+          </span>
+          <span class="hero-steps">
+            <span><i>1</i>투수 뒤에 폰을 가로로 고정</span>
+            <span><i>2</i>홈플레이트 위치 지정(보정)</span>
+            <span><i>3</i>투구하면 자동 판정</span>
+          </span>
+        </button>
+
+        <div class="tiles">
+          <button class="tile" data-go="live" data-source="sim">
+            <svg class="ico"><use href="#i-practice"/></svg>
+            <span>연습 모드<small>가상 투구로 미리 체험</small></span>
+          </button>
+          <button class="tile" data-go="live" data-source="file">
+            <svg class="ico"><use href="#i-film"/></svg>
+            <span>영상으로 판정<small>찍어 둔 영상 불러오기</small></span>
+          </button>
+          <button class="tile" data-go="review">
+            <svg class="ico"><use href="#i-list"/></svg>
+            <span>기록 검토<small>다시 보기 · 내보내기</small></span>
+          </button>
+          <button class="tile" data-go="settings">
+            <svg class="ico"><use href="#i-gear"/></svg>
+            <span>설정<small>음성 · 판정 · 저장</small></span>
+          </button>
+        </div>
+      </div>
+
+      <footer class="home-foot">
+        <span id="homeStorage" class="chip"></span>
+        <span id="installHint" class="chip install" hidden></span>
+      </footer>
+    </div>
+  </section>
+
+  <!-- 사용 가이드 -->
+  <section id="screen-guide" class="screen guide" hidden>
+    <header class="bar">
+      <button class="ghost" data-go="home"><svg class="ico"><use href="#i-back"/></svg>홈</button>
+      <b>사용 가이드</b>
+      <span class="bar-space"></span>
+    </header>
+    <div class="guide-wrap">
+      <nav class="guide-nav" id="guideNav">
+        <a href="#g-overview">한눈에 보기</a>
+        <a href="#g-prepare">준비물</a>
+        <a href="#g-install">앱 설치</a>
+        <a href="#g-setup">폰 세우기</a>
+        <a href="#g-calib">보정</a>
+        <a href="#g-zone">스트라이크존</a>
+        <a href="#g-live">판정 화면</a>
+        <a href="#g-review">기록 검토</a>
+        <a href="#g-faq">문제 해결</a>
+      </nav>
+      <div class="guide-body" id="guideBody">
+
+        <section id="g-overview" class="g-sec">
+          <h2>한눈에 보기</h2>
+          <p class="lead">ABS 판정기는 투수 뒤에 세운 폰 카메라로 공을 따라가, 공이 홈플레이트를 지나는 위치를 계산합니다. 결과는 화면의 큰 글자와 음성으로 바로 알려 줍니다.</p>
+          <div class="flow">
+            <div class="flow-step"><i>1</i><b>폰 세우기</b><span>투수 뒤 삼각대에 폰을 가로로 고정합니다.</span></div>
+            <svg class="ico flow-arrow"><use href="#i-arrow"/></svg>
+            <div class="flow-step"><i>2</i><b>보정</b><span>화면에서 홈플레이트 앞 모서리 양 끝을 탭합니다.</span></div>
+            <svg class="ico flow-arrow"><use href="#i-arrow"/></svg>
+            <div class="flow-step"><i>3</i><b>판정</b><span>투구하면 스트라이크·볼을 자동으로 알려 줍니다.</span></div>
+          </div>
+          <div class="callout tip">
+            <svg class="ico"><use href="#i-info"/></svg>
+            <div>처음이라면 <b>연습 모드</b>로 먼저 체험해 보는 것이 좋습니다. 카메라 없이 가상 투구로 판정 화면을 그대로 써 볼 수 있습니다.
+              <div class="row wrap gap-top"><button class="primary" data-go="live" data-source="sim"><svg class="ico"><use href="#i-practice"/></svg>연습 모드 시작</button></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="g-prepare" class="g-sec">
+          <h2>준비물</h2>
+          <ul class="checklist">
+            <li><b>스마트폰</b> 아이폰 또는 안드로이드 폰입니다. 1초에 60장 이상 찍을 수 있으면 더 정확합니다.</li>
+            <li><b>삼각대</b> 반드시 필요합니다. 폰이 흔들리면 공과 배경을 구분하지 못합니다.</li>
+            <li><b>줄자</b> 카메라에서 홈플레이트까지의 거리를 잴 때 씁니다. 거리가 정확할수록 판정과 구속이 정확해집니다.</li>
+            <li><b>보조 배터리</b> 경기 내내 카메라와 녹화를 쓰므로 배터리가 빨리 닳습니다.</li>
+          </ul>
+        </section>
+
+        <section id="g-install" class="g-sec">
+          <h2>앱 설치</h2>
+          <p>설치하면 홈 화면 아이콘으로 전체 화면 실행이 됩니다. 한 번 열어 두면 야구장에 인터넷이 없어도 작동합니다.</p>
+          <div class="two-col">
+            <div class="card">
+              <h3>아이폰</h3>
+              <ol class="steps">
+                <li>Safari로 이 주소를 엽니다.</li>
+                <li>아래쪽 <b>공유</b> 버튼을 누릅니다.</li>
+                <li><b>홈 화면에 추가</b>를 누릅니다.</li>
+              </ol>
+            </div>
+            <div class="card">
+              <h3>안드로이드</h3>
+              <ol class="steps">
+                <li>Chrome으로 이 주소를 엽니다.</li>
+                <li>오른쪽 위 <b>⋮ 메뉴</b>를 누릅니다.</li>
+                <li><b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 누릅니다.</li>
+              </ol>
+            </div>
+          </div>
+          <p class="muted small">처음 경기 화면을 열 때 타자 인식에 쓰는 파일(약 20MB)을 받습니다. 와이파이에서 한 번 열어 두는 것이 좋습니다.</p>
+        </section>
+
+        <section id="g-setup" class="g-sec">
+          <h2>폰 세우기</h2>
+          <figure class="figure">
+            <svg viewBox="0 0 640 210" class="illus" role="img" aria-label="옆에서 본 카메라 위치: 투수 뒤 높은 곳에서 홈플레이트를 향함">
+              <rect x="0" y="168" width="640" height="42" fill="#6b4a32" opacity=".55"/>
+              <path d="M140 168 q60-24 120 0z" fill="#7d5a3d"/>
+              <!-- 삼각대와 폰 -->
+              <path d="M46 168 62 92M78 168 62 92M62 168V92" stroke="#9fb1c1" stroke-width="3"/>
+              <rect x="52" y="74" width="22" height="16" rx="3" fill="#3ba7ff"/>
+              <path d="M74 82 598 150" stroke="#3ba7ff" stroke-width="2" stroke-dasharray="7 6"/>
+              <path d="M74 82 598 104" stroke="#3ba7ff" stroke-width="1" stroke-dasharray="3 6" opacity=".6"/>
+              <!-- 투수 -->
+              <circle cx="200" cy="104" r="9" fill="#e9eff4"/>
+              <path d="M200 113v28M200 141l-10 24M200 141l12 24M200 122l-16 8M200 122l18-10" stroke="#e9eff4" stroke-width="4" stroke-linecap="round"/>
+              <!-- 홈플레이트와 포수 -->
+              <path d="M580 166h36" stroke="#fff" stroke-width="5"/>
+              <circle cx="622" cy="132" r="8" fill="#9fb1c1"/>
+              <path d="M622 140v14l-10 12M622 154l8 12" stroke="#9fb1c1" stroke-width="4" stroke-linecap="round"/>
+              <text x="62" y="62" fill="#e9eff4" font-size="15" text-anchor="middle">폰</text>
+              <text x="200" y="88" fill="#e9eff4" font-size="15" text-anchor="middle">투수</text>
+              <text x="598" y="194" fill="#e9eff4" font-size="15" text-anchor="middle">홈플레이트</text>
+              <text x="330" y="196" fill="#c9d5df" font-size="14" text-anchor="middle">카메라 ↔ 홈플레이트 앞 모서리 거리를 줄자로 잽니다</text>
+            </svg>
+            <figcaption>옆에서 본 모습입니다. 폰은 투수 뒤에서 홈플레이트를 바라봅니다.</figcaption>
+          </figure>
+          <ol class="steps big">
+            <li>투수판 뒤 <b>2~4m</b>에 삼각대를 세웁니다. 투수 몸이 홈플레이트를 가리지 않게 <b>옆으로 1~1.5m</b> 비켜 섭니다.</li>
+            <li>폰 높이는 <b>1.3~1.8m</b>로 맞춥니다. 높을수록 공이 투수 몸에 덜 가려집니다.</li>
+            <li>폰을 <b>가로</b>로 놓고, <b>망원 렌즈(2~3배)</b>로 홈플레이트 주변이 크게 보이게 합니다.</li>
+            <li>설치를 마치면 <b>삼각대와 줌을 더 이상 건드리지 않습니다.</b> 움직이면 다시 보정해야 합니다.</li>
+          </ol>
+        </section>
+
+        <section id="g-calib" class="g-sec">
+          <h2>보정 (홈플레이트 위치 알려 주기)</h2>
+          <p>앱이 화면 속 홈플레이트 위치와 크기를 알아야 공의 실제 위치를 계산할 수 있습니다. 경기 화면에서 <span class="kbd"><svg class="ico"><use href="#i-target"/></svg>보정</span>을 누르면 시작합니다.</p>
+          <div class="two-col">
+            <figure class="figure">
+              <svg viewBox="0 0 300 190" class="illus" role="img" aria-label="홈플레이트 앞 모서리 양 끝을 탭하는 위치">
+                <rect width="300" height="190" fill="#6b4a32" opacity=".45" rx="10"/>
+                <text x="150" y="26" fill="#9fb1c1" font-size="13" text-anchor="middle">↑ 포수 쪽</text>
+                <path d="M60 124h180l-14-30-76-20-76 20z" fill="#f4f6f8"/>
+                <path d="M60 124h180" stroke="#ffd400" stroke-width="6" stroke-linecap="round"/>
+                <circle cx="60" cy="124" r="13" fill="none" stroke="#ff6a6a" stroke-width="3"/>
+                <circle cx="240" cy="124" r="13" fill="none" stroke="#ff6a6a" stroke-width="3"/>
+                <text x="60" y="158" fill="#fff" font-size="16" font-weight="700" text-anchor="middle">① 탭</text>
+                <text x="240" y="158" fill="#fff" font-size="16" font-weight="700" text-anchor="middle">② 탭</text>
+                <text x="150" y="178" fill="#ffd400" font-size="13" text-anchor="middle">노란 선 = 앞 모서리 (투수 쪽)</text>
+              </svg>
+              <figcaption>투수 뒤에서 보면 플레이트의 뾰족한 쪽이 위, 긴 직선이 아래에 보입니다. 아래쪽 긴 직선의 양 끝을 탭합니다.</figcaption>
+            </figure>
+            <div>
+              <ol class="steps big">
+                <li><b>카메라 위치를 입력합니다.</b> 홈플레이트 앞 모서리까지 거리, 카메라 높이, 옆으로 비켜선 거리입니다.</li>
+                <li><b>홈플레이트 지정</b>을 누르고 화면의 플레이트 근처를 탭합니다. 그 부분이 크게 확대됩니다.</li>
+                <li>확대된 화면에서 <b>앞 모서리의 한쪽 끝</b>, 이어서 <b>반대쪽 끝</b>을 탭합니다.</li>
+                <li>플레이트 위에 <b>하늘색 존</b>이 똑바로 서 있으면 완료입니다.</li>
+              </ol>
+            </div>
+          </div>
+          <div class="callout warn">
+            <svg class="ico"><use href="#i-warn"/></svg>
+            <div>경기 중 "카메라가 움직인 것 같습니다" 경고가 뜨면 삼각대가 밀린 것입니다. 경고를 누르면 보정 화면이 열립니다.</div>
+          </div>
+        </section>
+
+        <section id="g-zone" class="g-sec">
+          <h2>스트라이크존</h2>
+          <div class="two-col">
+            <div>
+              <p>존은 KBO 자동 볼 판정(ABS) 기준을 따릅니다.</p>
+              <ul class="checklist compact">
+                <li><b>위</b> 타자 키의 56.35%</li>
+                <li><b>아래</b> 타자 키의 27.64%</li>
+                <li><b>폭</b> 홈플레이트(43.18cm) 양옆 2cm씩, 총 47.18cm</li>
+              </ul>
+              <p><b>타자 키 자동 인식</b>이 켜져 있으면 타석에 선 타자의 키를 재서 존을 맞춥니다. 새 타자가 서면 볼카운트가 0-0으로 돌아갑니다.</p>
+              <p>타석에 타자가 없으면(연습) 기준 키(기본 180cm)로 만든 <b>가상 존</b>을 점선으로 보여 줍니다. 존 메뉴에서 기준 키를 바꿀 수 있습니다.</p>
+            </div>
+            <figure class="figure">
+              <svg viewBox="0 0 240 220" class="illus" role="img" aria-label="타자 키에 따른 스트라이크존 높이">
+                <rect width="240" height="220" fill="#16202a" rx="10"/>
+                <circle cx="70" cy="30" r="11" fill="#e9eff4"/>
+                <path d="M70 42v70M70 112l-12 72M70 112l12 72M70 60l-22 26M70 60l24 18" stroke="#e9eff4" stroke-width="7" stroke-linecap="round"/>
+                <rect x="120" y="78" width="70" height="72" fill="rgba(59,167,255,.18)" stroke="#3ba7ff" stroke-width="2.5"/>
+                <path d="M100 78h100M100 150h100" stroke="#3ba7ff" stroke-width="1" stroke-dasharray="4 4"/>
+                <path d="M110 188h90" stroke="#fff" stroke-width="5"/>
+                <text x="198" y="74" fill="#cfe7ff" font-size="12" text-anchor="end">키 × 56.35%</text>
+                <text x="198" y="166" fill="#cfe7ff" font-size="12" text-anchor="end">키 × 27.64%</text>
+                <text x="155" y="208" fill="#9fb1c1" font-size="12" text-anchor="middle">홈플레이트</text>
+              </svg>
+            </figure>
+          </div>
+        </section>
+
+        <section id="g-live" class="g-sec">
+          <h2>판정 화면</h2>
+          <p>공이 존을 지나면 화면 위쪽에 <b class="t-strike">스트라이크</b> 또는 <b class="t-ball">볼</b>이 크게 뜨고 음성으로도 알려 줍니다. 존 위에는 공이 지난 위치가 원으로 표시됩니다. 구속은 정확히 계산할 수 있을 때만 표시합니다.</p>
+          <div class="button-legend">
+            <div><span class="kbd"><svg class="ico"><use href="#i-target"/></svg>보정</span>홈플레이트 위치를 다시 지정합니다.</div>
+            <div><span class="kbd"><svg class="ico"><use href="#i-zone"/></svg>존</span>타자 키와 존 높이를 바꿉니다.</div>
+            <div><span class="kbd accent"><svg class="ico"><use href="#i-flag"/></svg>놓친 투구</span>앱이 못 잡은 투구의 시각을 기록합니다. 나중에 영상에서 찾을 수 있습니다.</div>
+            <div><span class="kbd"><svg class="ico"><use href="#i-pause"/></svg>멈춤</span>잠시 판정을 쉽니다. 견제나 연습 투구 때 씁니다.</div>
+            <div><span class="kbd"><svg class="ico"><use href="#i-undo"/></svg>취소</span>방금 나온 판정을 지웁니다. 투구가 아닌데 판정했을 때 씁니다.</div>
+            <div><span class="kbd"><svg class="ico"><use href="#i-more"/></svg>더보기</span>음성, 검출 민감도, 녹화를 바꿉니다.</div>
+          </div>
+        </section>
+
+        <section id="g-review" class="g-sec">
+          <h2>기록 검토와 내보내기</h2>
+          <ol class="steps big">
+            <li>홈에서 <b>기록 검토</b>를 누르고 경기를 엽니다.</li>
+            <li>투구를 고르면 그 투구의 짧은 영상이 궤적과 함께 재생됩니다.</li>
+            <li>실제 심판 판정을 <b>스트라이크 / 볼 / 투구 아님 / 모름</b> 중에서 고릅니다. 시스템과 얼마나 일치했는지 정확도가 계산됩니다.</li>
+            <li><b>기록 ZIP 내보내기</b>로 투구 기록과 영상 조각을 PC로 옮길 수 있습니다. 이 자료는 판정 AI를 더 똑똑하게 만드는 데 쓰입니다.</li>
+          </ol>
+        </section>
+
+        <section id="g-faq" class="g-sec">
+          <h2>문제 해결</h2>
+          <details class="faq"><summary>공을 잘 못 잡습니다</summary>
+            <p>공이 화면에서 너무 작으면 놓치기 쉽습니다. 보정 화면에 "공 약 N px"가 나오는데 <b>10px 이상</b>이 좋습니다. 6px 미만이면 줌을 올리고 다시 보정합니다. 경기 화면 왼쪽 위의 fps가 <b>60 이상</b>이면 더 잘 잡힙니다.</p></details>
+          <details class="faq"><summary>카메라가 켜지지 않습니다</summary>
+            <p>브라우저나 폰 설정에서 카메라 권한을 허용했는지 확인합니다. 다른 앱이 카메라를 쓰고 있으면 그 앱을 닫습니다. 주소가 https로 시작해야 카메라를 쓸 수 있습니다.</p></details>
+          <details class="faq"><summary>"카메라가 움직인 것 같습니다" 경고가 뜹니다</summary>
+            <p>삼각대가 밀렸거나 줌이 바뀐 것입니다. 경고를 누르고 홈플레이트를 다시 지정합니다.</p></details>
+          <details class="faq"><summary>소리가 나지 않습니다</summary>
+            <p>폰의 무음 모드를 끄고 볼륨을 올립니다. 아이폰은 화면을 한 번 터치해야 소리가 켜집니다. 더보기의 <b>음성 시험</b>으로 확인할 수 있습니다.</p></details>
+          <details class="faq"><summary>존 높이가 타자와 맞지 않습니다</summary>
+            <p>존 메뉴에서 타자 키 버튼을 직접 누르거나 위·아래 높이를 2cm씩 조정합니다. 직접 고른 값은 그 타자가 바뀔 때까지 유지됩니다.</p></details>
+          <details class="faq"><summary>저장 공간이 부족합니다</summary>
+            <p>설정에서 녹화 화질을 낮추거나 전체 영상 녹화를 끕니다. 필요한 경기는 내보낸 뒤 기록 검토에서 삭제합니다.</p></details>
+        </section>
+
+        <div class="guide-end">
+          <p>준비가 끝났습니다.</p>
+          <div class="row wrap center">
+            <button class="primary" data-go="live" data-source="camera"><svg class="ico"><use href="#i-camera"/></svg>경기 시작</button>
+            <button data-go="live" data-source="sim"><svg class="ico"><use href="#i-practice"/></svg>연습 모드</button>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -60,73 +350,98 @@
     <div id="toast" class="toast" hidden></div>
 
     <nav class="toolbar">
-      <button id="btnExit" title="종료">종료</button>
-      <button id="btnCalib">보정</button>
-      <button id="btnZone">존</button>
-      <button id="btnMissed" class="accent">놓친 투구</button>
-      <button id="btnPause">멈춤</button>
-      <button id="btnUndo" title="마지막 판정 취소">취소</button>
-      <button id="btnLiveMore">⋯</button>
+      <button id="btnExit" class="tb exit" title="종료"><svg class="ico"><use href="#i-exit"/></svg><span>종료</span></button>
+      <span class="tb-sep"></span>
+      <button id="btnCalib" class="tb"><svg class="ico"><use href="#i-target"/></svg><span>보정</span></button>
+      <button id="btnZone" class="tb"><svg class="ico"><use href="#i-zone"/></svg><span>존</span></button>
+      <button id="btnMissed" class="tb accent"><svg class="ico"><use href="#i-flag"/></svg><span>놓친 투구</span></button>
+      <button id="btnPause" class="tb"><svg class="ico i-pause"><use href="#i-pause"/></svg><svg class="ico i-play"><use href="#i-play"/></svg><span>멈춤</span></button>
+      <button id="btnUndo" class="tb" title="마지막 판정 취소"><svg class="ico"><use href="#i-undo"/></svg><span>취소</span></button>
+      <span class="tb-sep"></span>
+      <button id="btnLiveMore" class="tb"><svg class="ico"><use href="#i-more"/></svg><span>더보기</span></button>
     </nav>
 
     <!-- 보정 시트 -->
-    <div id="sheetCalib" class="sheet" hidden>
-      <div class="sheet-head"><b>보정</b><button class="close" data-close>닫기</button></div>
+    <div id="sheetCalib" class="sheet wide" hidden>
+      <div class="sheet-head"><b><svg class="ico"><use href="#i-target"/></svg>보정</b><button class="icon-btn close" data-close aria-label="닫기"><svg class="ico"><use href="#i-close"/></svg></button></div>
       <div class="sheet-body">
         <p id="calibStatus" class="note"></p>
-        <div class="grid2">
-          <label>플레이트 앞 모서리까지 거리 (m)<input id="camDist" type="number" step="0.1" min="5" max="60" inputmode="decimal"></label>
-          <label>카메라 높이 (m)<input id="camHeight" type="number" step="0.05" min="0.3" max="5" inputmode="decimal"></label>
-          <label>옆으로 비켜선 거리 (m, 화면 오른쪽 +)<input id="camOffset" type="number" step="0.1" min="-5" max="5" inputmode="decimal"></label>
-          <label>포구 위치 (앞 모서리에서 m)<input id="catchDepth" type="number" step="0.05" min="0" max="1.5" inputmode="decimal"></label>
+        <div class="sheet-cols">
+        <div class="sheet-step">
+          <div class="step-title"><i>1</i>카메라 위치 입력</div>
+          <div class="grid2">
+            <label>홈플레이트 앞 모서리까지 거리 (m)<input id="camDist" type="number" step="0.1" min="5" max="60" inputmode="decimal"></label>
+            <label>카메라 높이 (m)<input id="camHeight" type="number" step="0.05" min="0.3" max="5" inputmode="decimal"></label>
+            <label>옆으로 비켜선 거리 (m, 화면 오른쪽이 +)<input id="camOffset" type="number" step="0.1" min="-5" max="5" inputmode="decimal"></label>
+            <label>포구 위치 (앞 모서리에서 m)<input id="catchDepth" type="number" step="0.05" min="0" max="1.5" inputmode="decimal"></label>
+          </div>
+          <div id="lensBox" class="grid2" hidden>
+            <label>렌즈<select id="deviceSelect"></select></label>
+            <label id="zoomLabel" hidden>줌 <span id="zoomValue"></span><input id="zoom" type="range"></label>
+            <label id="focusLabel" class="check" hidden><input id="focusLock" type="checkbox"> 초점 고정</label>
+          </div>
         </div>
-        <div id="lensBox" class="grid2" hidden>
-          <label>렌즈<select id="deviceSelect"></select></label>
-          <label id="zoomLabel" hidden>줌 <span id="zoomValue"></span><input id="zoom" type="range"></label>
-          <label id="focusLabel" class="check" hidden><input id="focusLock" type="checkbox"> 초점 고정</label>
+        <div class="sheet-step">
+          <div class="step-title"><i>2</i>홈플레이트 지정</div>
+          <div class="plate-mini">
+            <svg viewBox="0 0 120 70" aria-hidden="true"><path d="M16 52h88l-7-16-37-12-37 12z" fill="#f4f6f8"/><path d="M16 52h88" stroke="#ffd400" stroke-width="5" stroke-linecap="round"/><circle cx="16" cy="52" r="8" fill="none" stroke="#ff6a6a" stroke-width="2.5"/><circle cx="104" cy="52" r="8" fill="none" stroke="#ff6a6a" stroke-width="2.5"/></svg>
+            <p>플레이트 근처를 탭하면 확대됩니다. 이어서 <b>앞 모서리(화면 아래쪽 긴 직선)</b>의 양 끝을 차례로 탭합니다.</p>
+          </div>
+          <div class="row wrap">
+            <button id="btnPlate" class="primary wide"><svg class="ico"><use href="#i-target"/></svg>홈플레이트 지정 시작</button>
+            <button id="btnAutoCalib" hidden>자동 보정 (연습 모드)</button>
+          </div>
         </div>
-        <div class="row">
-          <button id="btnPlate" class="primary">홈플레이트 지정</button>
-          <button id="btnAutoCalib" hidden>자동 보정 (시뮬레이션)</button>
         </div>
-        <p class="muted small">플레이트 근처를 탭하면 확대됩니다. 이어서 플레이트 <b>앞쪽 모서리</b>(투수 쪽 직선)의 양 끝을 차례로 탭하세요.
-          보정 후 삼각대나 줌을 건드리면 다시 보정해야 합니다.</p>
+        <p class="muted small">보정한 뒤 삼각대나 줌을 건드리면 다시 보정해야 합니다.</p>
       </div>
     </div>
 
     <!-- 존 시트 -->
-    <div id="sheetZone" class="sheet" hidden>
-      <div class="sheet-head"><b>스트라이크존 높이</b><button class="close" data-close>닫기</button></div>
+    <div id="sheetZone" class="sheet wide" hidden>
+      <div class="sheet-head"><b><svg class="ico"><use href="#i-zone"/></svg>스트라이크존</b><button class="icon-btn close" data-close aria-label="닫기"><svg class="ico"><use href="#i-close"/></svg></button></div>
       <div class="sheet-body">
-        <label class="check"><input id="autoBatter" type="checkbox"> 타자 키 자동 인식 (카메라로 타석의 타자를 찾아 잼)</label>
-        <p id="batterStatus" class="muted small"></p>
-        <div class="row wrap" id="heightPresets"></div>
-        <div class="row wrap">
-          <button id="btnVirtualZone">가상 존 (타자 없음)</button>
-          <div class="stepper"><span>가상 키</span><button data-vh="-1">−</button><b id="virtualHeightVal"></b><button data-vh="1">＋</button></div>
+        <div class="sheet-cols">
+        <div class="sheet-step">
+          <label class="switch"><input id="autoBatter" type="checkbox"><span class="sw"></span><span>타자 키 자동 인식<small>카메라로 타석의 타자를 찾아 키를 잽니다</small></span></label>
+          <p id="batterStatus" class="status-line"></p>
         </div>
-        <div class="grid2">
-          <div class="stepper"><span>위 (cm)</span><button data-zone="top" data-d="-2">−</button><b id="zoneTopVal"></b><button data-zone="top" data-d="2">＋</button></div>
-          <div class="stepper"><span>아래 (cm)</span><button data-zone="bottom" data-d="-2">−</button><b id="zoneBottomVal"></b><button data-zone="bottom" data-d="2">＋</button></div>
+        <div class="sheet-step">
+          <div class="step-title">타자 키 직접 고르기</div>
+          <div class="chips" id="heightPresets"></div>
         </div>
-        <p class="muted small">존 높이는 타자 키 기준입니다 (KBO ABS: 아래 키의 27.64%, 위 56.35%, 좌우는 홈플레이트 양옆 2cm씩 넓힌 47.18cm).
-          자동 인식이 켜져 있으면 새 타자가 타석에 설 때 키를 재서 존을 바꾸고 볼카운트를 0-0으로 돌립니다. 키 버튼을 누르면 그 타자 동안은 고른 값을 씁니다.
-          타석에 타자가 없으면(연습) 가상 키 기준의 정규 규격 존을 점선으로 보여 주고 판정합니다.</p>
+        <div class="sheet-step">
+          <div class="step-title">타자가 없을 때 (연습)</div>
+          <div class="row wrap">
+            <button id="btnVirtualZone">가상 존 사용</button>
+            <div class="stepper"><span>기준 키</span><button data-vh="-1">−</button><b id="virtualHeightVal"></b><button data-vh="1">＋</button></div>
+          </div>
+        </div>
+        <div class="sheet-step">
+          <div class="step-title">존 높이 미세 조정</div>
+          <div class="grid2">
+            <div class="stepper"><span>위 (cm)</span><button data-zone="top" data-d="-2">−</button><b id="zoneTopVal"></b><button data-zone="top" data-d="2">＋</button></div>
+            <div class="stepper"><span>아래 (cm)</span><button data-zone="bottom" data-d="-2">−</button><b id="zoneBottomVal"></b><button data-zone="bottom" data-d="2">＋</button></div>
+          </div>
+        </div>
+        </div>
+        <p class="muted small">KBO ABS 기준: 아래는 키의 27.64%, 위는 56.35%, 폭은 홈플레이트 양옆 2cm씩 넓힌 47.18cm입니다.
+          새 타자가 서면 존이 바뀌고 볼카운트가 0-0으로 돌아갑니다. 키를 직접 고르면 그 타자 동안은 고른 값을 씁니다.</p>
       </div>
     </div>
 
     <!-- 더보기 시트 -->
     <div id="sheetMore" class="sheet" hidden>
-      <div class="sheet-head"><b>빠른 설정</b><button class="close" data-close>닫기</button></div>
+      <div class="sheet-head"><b><svg class="ico"><use href="#i-more"/></svg>빠른 설정</b><button class="icon-btn close" data-close aria-label="닫기"><svg class="ico"><use href="#i-close"/></svg></button></div>
       <div class="sheet-body">
         <div class="grid2">
           <label>음성<select id="liveVoice">
             <option value="auto">자동</option><option value="tts">음성 합성</option><option value="beep">신호음</option><option value="off">끄기</option>
           </select></label>
           <label>검출 민감도 (낮을수록 민감)<input id="liveThreshold" type="number" min="6" max="80" step="1"></label>
-          <label class="check"><input id="liveDebug" type="checkbox"> 검출 과정 표시</label>
-          <label class="check"><input id="liveRecord" type="checkbox"> 전체 영상 녹화 (다음 경기부터)</label>
         </div>
+        <label class="switch"><input id="liveRecord" type="checkbox"><span class="sw"></span><span>전체 영상 녹화<small>다음 경기부터 적용됩니다</small></span></label>
+        <label class="switch"><input id="liveDebug" type="checkbox"><span class="sw"></span><span>검출 과정 표시<small>공 후보와 판정 영역을 화면에 그립니다</small></span></label>
         <div id="fileControls" class="grid2" hidden>
           <label>재생 속도<input id="playbackRate" type="number" step="0.05" min="0.05" max="2"></label>
           <label>슬로모션 배율<input id="slowFactor" type="number" step="1" min="1" max="16"></label>
@@ -136,25 +451,25 @@
     </div>
 
     <div id="rotateHint" class="rotate-hint">
-      <div>📱↻<br>폰을 <b>가로</b>로 돌려주세요</div>
+      <div><div class="rotate-icon">📱</div>폰을 <b>가로</b>로 돌립니다</div>
     </div>
   </section>
 
   <!-- 기록 검토 -->
   <section id="screen-review" class="screen review" hidden>
-    <header class="bar"><button data-go="home">← 홈</button><b>기록 검토</b><span></span></header>
+    <header class="bar"><button class="ghost" data-go="home"><svg class="ico"><use href="#i-back"/></svg>홈</button><b>기록 검토</b><span class="bar-space"></span></header>
     <div id="reviewSessions" class="review-sessions"></div>
     <div id="reviewDetail" class="review-detail" hidden>
       <div class="review-left">
-        <div class="row space"><button id="btnBackSessions">← 경기 목록</button><span id="reviewTitle" class="muted small"></span></div>
+        <div class="row space"><button id="btnBackSessions" class="ghost"><svg class="ico"><use href="#i-back"/></svg>경기 목록</button><span id="reviewTitle" class="muted small"></span></div>
         <div id="reviewSummary" class="note"></div>
         <div class="row wrap">
-          <button id="btnExportZip">기록 ZIP 내보내기</button>
-          <button id="btnExportVideo">전체 영상 내보내기</button>
+          <button id="btnExportZip"><svg class="ico"><use href="#i-download"/></svg>기록 ZIP 내보내기</button>
+          <button id="btnExportVideo"><svg class="ico"><use href="#i-download"/></svg>전체 영상 내보내기</button>
           <button id="btnDeleteSession" class="danger">이 경기 삭제</button>
         </div>
         <div class="row wrap filter">
-          <label class="check"><input id="onlyUnlabeled" type="checkbox"> 정답 미입력만</label>
+          <label class="check"><input id="onlyUnlabeled" type="checkbox"> 정답을 안 넣은 투구만</label>
         </div>
         <ol id="pitchList" class="pitch-list"></ol>
         <div id="markerList" class="muted small"></div>
@@ -166,64 +481,74 @@
           <span class="row"><button id="clipSlower">느리게</button><button id="clipFaster">빠르게</button></span>
         </div>
         <div id="pitchInfo" class="note"></div>
+        <div class="step-title">실제 판정은 무엇이었습니까?</div>
         <div class="label-buttons">
           <button data-label="strike" class="lab-strike">스트라이크</button>
           <button data-label="ball" class="lab-ball">볼</button>
           <button data-label="not_pitch">투구 아님</button>
           <button data-label="unknown">모름</button>
         </div>
-        <label>메모<input id="pitchNote" type="text" placeholder="예: 높은 공, 타자 가림"></label>
-        <div class="row space"><button id="prevPitch">← 이전</button><button id="nextPitch">다음 →</button></div>
+        <label>메모<input id="pitchNote" type="text" placeholder="예: 높은 공, 타자가 가림"></label>
+        <div class="row space"><button id="prevPitch"><svg class="ico"><use href="#i-back"/></svg>이전</button><button id="nextPitch">다음<svg class="ico"><use href="#i-arrow"/></svg></button></div>
       </div>
     </div>
   </section>
 
   <!-- 설정 -->
   <section id="screen-settings" class="screen settings" hidden>
-    <header class="bar"><button data-go="home">← 홈</button><b>설정</b><span></span></header>
+    <header class="bar"><button class="ghost" data-go="home"><svg class="ico"><use href="#i-back"/></svg>홈</button><b>설정</b><span class="bar-space"></span></header>
     <div class="settings-body">
-      <h3>음성</h3>
-      <div class="grid2">
-        <label>방식<select id="setVoiceMode">
-          <option value="auto">자동 (올린 파일 → voice 폴더 파일 → 음성 합성 → 신호음)</option>
-          <option value="tts">음성 합성만</option>
-          <option value="beep">신호음만</option>
-          <option value="off">끄기</option>
-        </select></label>
-        <label>볼륨 <input id="setVolume" type="range" min="0" max="1" step="0.05"></label>
-        <label>스트라이크 문구<input id="setPhraseStrike" type="text"></label>
-        <label>볼 문구<input id="setPhraseBall" type="text"></label>
-        <label>스트라이크 음성 파일<input id="setFileStrike" type="file" accept="audio/*"></label>
-        <label>볼 음성 파일<input id="setFileBall" type="file" accept="audio/*"></label>
-        <label class="check"><input id="setBoundaryTone" type="checkbox"> 경계 공이면 짧은 알림음 추가</label>
-      </div>
-      <p id="voiceDesc" class="muted small"></p>
-      <div class="row"><button id="testStrike">스트라이크 시험</button><button id="testBall">볼 시험</button><button id="resetVoiceFiles">올린 파일 지우기</button></div>
+      <section class="card set-card">
+        <h3>음성</h3>
+        <p class="muted small">판정 결과를 소리로 알려 주는 방식입니다.</p>
+        <div class="grid2">
+          <label>방식<select id="setVoiceMode">
+            <option value="auto">자동 (올린 파일 → voice 폴더 파일 → 음성 합성 → 신호음)</option>
+            <option value="tts">음성 합성만</option>
+            <option value="beep">신호음만</option>
+            <option value="off">끄기</option>
+          </select></label>
+          <label>볼륨 <input id="setVolume" type="range" min="0" max="1" step="0.05"></label>
+          <label>스트라이크 문구<input id="setPhraseStrike" type="text"></label>
+          <label>볼 문구<input id="setPhraseBall" type="text"></label>
+          <label>스트라이크 음성 파일<input id="setFileStrike" type="file" accept="audio/*"></label>
+          <label>볼 음성 파일<input id="setFileBall" type="file" accept="audio/*"></label>
+        </div>
+        <label class="switch"><input id="setBoundaryTone" type="checkbox"><span class="sw"></span><span>경계 공 알림음<small>존 경계를 아슬아슬하게 지난 공이면 짧은 소리를 더합니다</small></span></label>
+        <p id="voiceDesc" class="muted small"></p>
+        <div class="row wrap"><button id="testStrike">스트라이크 시험</button><button id="testBall">볼 시험</button><button id="resetVoiceFiles">올린 파일 지우기</button></div>
+      </section>
 
-      <h3>판정</h3>
-      <div class="grid2">
-        <label>검출 민감도 (낮을수록 민감, 기본 24)<input id="setThreshold" type="number" min="6" max="80" step="1"></label>
-        <label>판정 영역 크기 배율 (기본 1)<input id="setRoiScale" type="number" min="0.5" max="2" step="0.1"></label>
-        <label>포구 위치 (플레이트 앞 모서리에서 m, 기본 0.55)<input id="setCatchDepth" type="number" min="0" max="1.5" step="0.05"></label>
-        <label>투수판~홈플레이트 거리 (m, 구속 계산용. 기본 18.44, 리틀야구 14.02)<input id="setMoundDist" type="number" min="10" max="20" step="0.01"></label>
-        <label class="check"><input id="setAi" type="checkbox"> AI 공 판별 사용 (학습한 모델이 있을 때)</label>
-      </div>
-      <p id="aiStatus" class="muted small"></p>
+      <section class="card set-card">
+        <h3>판정</h3>
+        <p class="muted small">기본값으로 두는 것을 권장합니다. 공을 자주 놓칠 때만 바꿉니다.</p>
+        <div class="grid2">
+          <label>검출 민감도 (낮을수록 민감, 기본 24)<input id="setThreshold" type="number" min="6" max="80" step="1"></label>
+          <label>판정 영역 크기 배율 (기본 1)<input id="setRoiScale" type="number" min="0.5" max="2" step="0.1"></label>
+          <label>포구 위치 (플레이트 앞 모서리에서 m, 기본 0.55)<input id="setCatchDepth" type="number" min="0" max="1.5" step="0.05"></label>
+          <label>투수판~홈플레이트 거리 (m, 구속 계산용. 기본 18.44, 리틀야구 14.02)<input id="setMoundDist" type="number" min="10" max="20" step="0.01"></label>
+        </div>
+        <label class="switch"><input id="setAi" type="checkbox"><span class="sw"></span><span>AI 공 판별<small>학습한 모델로 공과 잡음을 구분합니다</small></span></label>
+        <p id="aiStatus" class="muted small"></p>
+      </section>
 
-      <h3>데이터 저장</h3>
-      <div class="grid2">
-        <label class="check"><input id="setRecordVideo" type="checkbox"> 경기 전체 영상 녹화</label>
-        <label>녹화 화질<select id="setBitrate">
-          <option value="2000000">낮음 (약 0.9GB/시간)</option>
-          <option value="4000000">보통 (약 1.8GB/시간)</option>
-          <option value="8000000">높음 (약 3.6GB/시간)</option>
-        </select></label>
-        <label class="check"><input id="setSaveClips" type="checkbox"> 투구 클립 저장</label>
-        <label class="check"><input id="setCollectPatches" type="checkbox"> AI 학습 데이터 모으기 (투구당 약 0.2MB)</label>
-      </div>
-      <p id="setStorage" class="muted small"></p>
-      <div class="row"><button id="btnPersist">저장 공간 유지 요청</button><button id="btnWipe" class="danger">모든 기록 삭제</button></div>
-      <p class="muted small">버전 <span id="appVersion"></span></p>
+      <section class="card set-card">
+        <h3>데이터 저장</h3>
+        <p class="muted small">기록은 이 폰에만 저장됩니다. 기록 검토에서 내보낼 수 있습니다.</p>
+        <label class="switch"><input id="setRecordVideo" type="checkbox"><span class="sw"></span><span>경기 전체 영상 녹화<small>놓친 투구를 나중에 찾아볼 수 있습니다</small></span></label>
+        <div class="grid2">
+          <label>녹화 화질<select id="setBitrate">
+            <option value="2000000">낮음 (약 0.9GB/시간)</option>
+            <option value="4000000">보통 (약 1.8GB/시간)</option>
+            <option value="8000000">높음 (약 3.6GB/시간)</option>
+          </select></label>
+        </div>
+        <label class="switch"><input id="setSaveClips" type="checkbox"><span class="sw"></span><span>투구 클립 저장<small>투구마다 짧은 영상을 남깁니다</small></span></label>
+        <label class="switch"><input id="setCollectPatches" type="checkbox"><span class="sw"></span><span>AI 학습 데이터 모으기<small>투구당 약 0.2MB를 씁니다</small></span></label>
+        <p id="setStorage" class="muted small"></p>
+        <div class="row wrap"><button id="btnPersist">저장 공간 유지 요청</button><button id="btnWipe" class="danger">모든 기록 삭제</button></div>
+      </section>
+      <p class="muted small center">ABS 판정기 버전 <span id="appVersion"></span></p>
     </div>
   </section>
 

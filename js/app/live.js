@@ -76,6 +76,9 @@ export class LiveScreen {
     this.zoom = { scale: 1, tx: 0, ty: 0 };
     this.fps = { n: 0, since: performance.now(), value: 0 };
     this.paused = false;
+    $('btnPause').classList.remove('on');
+    $('btnPause').querySelector('span').textContent = '멈춤';
+    $('pauseStatus').hidden = true;
     this.session = null;
     this.counts = { strike: 0, ball: 0 };
     this.simCal = null;
@@ -127,8 +130,8 @@ export class LiveScreen {
       this._wakeLock();
       if (!cal) {
         this._openSheet('sheetCalib');
-        this._setHint('먼저 보정이 필요합니다: "홈플레이트 지정"을 누르세요');
-        setTimeout(() => this._setHint(''), 4000);
+        this._setHint('먼저 보정이 필요합니다. 카메라 위치를 확인하고 "홈플레이트 지정 시작"을 누릅니다');
+        setTimeout(() => this._setHint(''), 5000);
       }
     } catch (e) {
       console.error(e);
@@ -184,7 +187,7 @@ export class LiveScreen {
         const st = this.shift.update(this.gray, t);
         if (st.moved && !this._shiftWarned) {
           this._shiftWarned = true;
-          this._setWarn(`카메라가 움직인 것 같습니다 (${st.dx}, ${st.dy}px). 다시 보정하세요.`);
+          this._setWarn(`카메라가 움직인 것 같습니다 (${st.dx}, ${st.dy}px). 다시 보정해야 합니다.`);
         }
       }
       if (!this.paused) {
@@ -218,7 +221,7 @@ export class LiveScreen {
         () => this._setBatterStatus('타석에 선 타자를 찾는 중'),
         (e) => {
           console.warn(e);
-          this._setBatterStatus('자세 인식을 쓸 수 없습니다 (키를 직접 고르세요)');
+          this._setBatterStatus('자세 인식을 쓸 수 없습니다. 타자 키를 직접 고릅니다');
           this.toast('타자 자동 인식을 쓸 수 없습니다');
         },
       );
@@ -462,9 +465,19 @@ export class LiveScreen {
     $('liveWarn').textContent = t || '';
   }
 
-  _setHint(t) {
-    $('hint').hidden = !t;
-    $('hint').textContent = t || '';
+  /** 화면 아래 안내. step이 있으면 "1/3"처럼 단계 표시를 붙인다 */
+  _setHint(t, step) {
+    const el = $('hint');
+    el.hidden = !t;
+    el.textContent = '';
+    if (!t) return;
+    if (step) {
+      const b = document.createElement('span');
+      b.className = 'step';
+      b.textContent = step;
+      el.append(b);
+    }
+    el.append(t);
   }
 
   _countFps() {
@@ -673,7 +686,7 @@ export class LiveScreen {
     this.calibMode = 'center';
     this.calibFirst = null;
     this._setZoom(1);
-    this._setHint('홈플레이트 근처를 탭하세요 (확대됩니다)');
+    this._setHint('화면에서 홈플레이트 근처를 탭합니다. 그 부분이 확대됩니다', '1/3');
   }
 
   _onTap(e) {
@@ -687,18 +700,18 @@ export class LiveScreen {
       const z = Math.min(8, Math.max(3, (f.vw * 0.5) / (90 * f.scale)));
       this._setZoom(z, p.lx, p.ly);
       this.calibMode = 'first';
-      this._setHint('플레이트 앞쪽 모서리(투수 쪽 직선)의 한쪽 끝을 탭하세요');
+      this._setHint('플레이트 앞 모서리(화면 아래쪽 긴 직선)의 한쪽 끝을 탭합니다', '2/3');
     } else if (this.calibMode === 'first') {
       this.calibFirst = { x: p.x, y: p.y };
       this.calibMode = 'second';
-      this._setHint('같은 모서리의 반대쪽 끝을 탭하세요');
+      this._setHint('같은 모서리의 반대쪽 끝을 탭합니다', '3/3');
       this._queueDraw();
     } else if (this.calibMode === 'second') {
       try {
         const cam = this._isSim() ? this.simCamera : this.S.camera;
         const cal = buildCalibration(this.calibFirst, { x: p.x, y: p.y }, cam, { width: this.frameW, height: this.frameH });
         this._applyCalibration(cal);
-        this._setHint('보정 완료. 하늘색 존이 플레이트 위에 맞게 보이는지 확인하세요');
+        this._setHint('보정을 마쳤습니다. 하늘색 존이 플레이트 위에 똑바로 서 있으면 됩니다', '완료');
         setTimeout(() => this._setHint(''), 3500);
       } catch (err) {
         this._setHint(err.message);
@@ -734,16 +747,16 @@ export class LiveScreen {
     const raw = this._isSim() ? this.simCal : this.S.cal;
     const cal = this._activeCal();
     if (!raw) {
-      el.textContent = '보정되지 않음';
+      el.textContent = '아직 보정하지 않았습니다. 아래 순서대로 진행합니다.';
       el.className = 'note bad';
     } else if (!cal) {
-      el.textContent = `영상 크기가 보정 때(${raw.frame.width}×${raw.frame.height})와 다릅니다. 다시 보정하세요.`;
+      el.textContent = `영상 크기가 보정 때(${raw.frame.width}×${raw.frame.height})와 다릅니다. 다시 보정해야 합니다.`;
       el.className = 'note bad';
     } else {
       el.textContent = `${this._isSim() ? '[시뮬레이션] ' : ''}보정됨 · 플레이트 ${(cal.pxPerCm * 43.18).toFixed(0)}px · 공 약 ${(cal.pxPerCm * 7.3).toFixed(1)}px`;
       el.className = 'note ok';
       if (cal.pxPerCm * 7.3 < 6) {
-        el.textContent += ' · ⚠ 공이 너무 작게 보입니다. 줌을 높이세요';
+        el.textContent += ' · ⚠ 공이 너무 작게 보입니다. 줌을 높여야 합니다';
         el.className = 'note bad';
       }
     }
@@ -867,7 +880,7 @@ export class LiveScreen {
     $('btnPause').addEventListener('click', () => {
       this.paused = !this.paused;
       $('btnPause').classList.toggle('on', this.paused);
-      $('btnPause').textContent = this.paused ? '재개' : '멈춤';
+      $('btnPause').querySelector('span').textContent = this.paused ? '재개' : '멈춤';
       $('pauseStatus').hidden = !this.paused;
       if (!this.paused) this.pipeline?.reset();
     });
@@ -929,7 +942,7 @@ export class LiveScreen {
     const presets = $('heightPresets');
     for (const h of [155, 160, 165, 170, 175, 180, 185, 190]) {
       const b = document.createElement('button');
-      b.textContent = `키 ${h}`;
+      b.textContent = `${h}cm`;
       b.addEventListener('click', () => {
         this._setBatter(h, 'manual');
       });
@@ -972,7 +985,7 @@ export class LiveScreen {
       this.S.zoom = v;
       this.save();
       try { await this.source?.setZoom?.(v); } catch (err) { console.warn(err); }
-      if (this.S.cal) this._setWarn('줌을 바꿨습니다. 다시 보정하세요.');
+      if (this.S.cal) this._setWarn('줌을 바꿨습니다. 다시 보정해야 합니다.');
     });
     $('focusLock').addEventListener('change', async (e) => {
       this.S.focusLock = e.target.checked;
@@ -983,8 +996,8 @@ export class LiveScreen {
 }
 
 function cameraHelp(e) {
-  if (e?.name === 'NotAllowedError') return '카메라 권한이 거부되었습니다. 브라우저/설정에서 카메라를 허용하세요.';
+  if (e?.name === 'NotAllowedError') return '카메라 권한이 거부되었습니다. 브라우저나 폰 설정에서 카메라를 허용해야 합니다.';
   if (e?.name === 'NotFoundError') return '카메라를 찾을 수 없습니다.';
   if (!window.isSecureContext) return 'HTTPS 주소로 접속해야 카메라를 쓸 수 있습니다.';
-  return '카메라를 시작하지 못했습니다. 다른 앱이 카메라를 쓰고 있지 않은지 확인하세요.';
+  return '카메라를 시작하지 못했습니다. 다른 앱이 카메라를 쓰고 있으면 닫아야 합니다.';
 }
